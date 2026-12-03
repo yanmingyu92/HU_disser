@@ -1,0 +1,645 @@
+\chapter{Paper 2: Validation Frameworks and Compliance Infrastructure for AI-Augmented Clinical Reporting}\label{sec:paper-2-validation-frameworks-and-compliance-infrastructure-for-ai-augmented-clinical-reporting}\label{paper-two}
+
+\section{Introduction}\label{sec:introduction-2}
+
+\subsection{The Compliance Gap in AI-Augmented Clinical Reporting}\label{sec:the-compliance-gap-in-ai-augmented-clinical-reporting}\label{X4165f02e2ff9c0dcc7d8428d3cc86af9ae49071}
+
+AI tools that could accelerate clinical-trial programming and data review already exist and perform well, yet the regulatory scaffolding needed to deploy them safely has not kept pace. To see where that scaffolding is missing, it helps to start from what a submission actually requires.
+
+Clinical-trial data submitted to the U.S. Food and Drug Administration must conform to the data standards maintained by the Clinical Data Interchange Standards Consortium (CDISC) (CDISC 2021b; CDISC 2021a). In the CDISC Study Data Tabulation Model (SDTM), a submission's observations are organized into \emph{domains}: each domain is a dataset built around a single clinical concept---adverse events (AE), laboratory results (LB), tumor identification (TU), tumor-response measurements (TR), and response assessments (RS) are examples---and each is stored as a separate table with its own variables and record structure (CDISC 2021b). The Analysis Data Model (ADaM) applies the same organizing principle one step downstream, defining analysis-ready datasets and their metadata (CDISC 2021a). Submissions must additionally satisfy the electronic-records provisions of 21 CFR Part 11 (U.S. Food and Drug Administration 1997) and Good Practice (GxP) quality expectations (International Society for Pharmaceutical Engineering 2008).
+
+Conformance checking is therefore a mature, institutionalized step of the submission pipeline, and it has an incumbent toolscape. The CDISC Rules Engine (CORE) (CDISC 2026) is an open-source engine that executes the rules published in the CDISC conformance rules catalog. Pinnacle 21 Community (Pinnacle 21 2024) runs \emph{its own proprietary validation engine}, which executes the conformance rules published by the FDA (in our comparison, validator version FDA 2405.2) alongside Pinnacle~21's additional structural checks---it is \emph{not} only a wrapper around CORE, although as of Community 4.0 it can also execute the CORE engine alongside its own engines (Yan 2026a); the two rule catalogs overlap but are distinct. Both tools evaluate \emph{structural, field-level} conformance inside individual domains: field lengths, controlled-terminology bindings, required variables, and single-domain consistency rules. They do this well, and they are the baseline against which any new validation capability must position itself.
+
+Structural conformance, however, is not the only property a submission must satisfy. We use \emph{semantic validation} to mean checking whether the clinical meaning implied by values recorded across domains is internally consistent---whether the data, taken together, tell a clinically coherent story. The clearest example, which this paper uses as a running test case, is oncology response assessment under RECIST 1.1 (Eisenhauer et al. 2009). RECIST asks the reviewer to record three independent observations---the change in sum of target-lesion diameters (TR domain), the status of non-target lesions (RS domain), and whether any new lesions appeared (TU domain)---and to synthesize them, via the RECIST Table~7 decision matrix, into a single Overall Response value also recorded in RS. A submission is internally inconsistent if the recorded Overall Response disagrees with what the three inputs would produce under Table~7 (for example, a CR recorded alongside unequivocal PD in non-target lesions). Detecting this inconsistency requires joining three different domains, applying the multi-step Table~7 logic, and comparing the computed answer to a stored value---semantic validation in the precise sense defined above.
+
+Here the gap appears. Single-domain rule engines such as CORE and Pinnacle 21 evaluate one domain at a time (or at most a pre-joined pair; Section~\hyperref[cdisc-validation-landscape]{3.2.1}); a check that must join three domains and apply a decision procedure is exactly the kind of cross-domain, decision-procedural constraint such engines structurally cannot express. The compliance tools in routine use were built for a pre-AI workflow, and the gap opens at three levels:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  \textbf{Semantic validation.} As worked through above: cross-domain clinical contradictions---the RECIST Table~7 case, temporal safety windows, seriousness-versus-disposition disagreements---pass single-domain validators undetected, because no rule that references only one domain can see them.
+\item
+  \textbf{Legacy integration.} Pharmaceutical organizations run SAS macro libraries of hundreds of validated components whose opaque Rich Text Format (RTF) output resists machine parsing, yet any edit to that source triggers costly re-validation.
+\item
+  \textbf{Output verification.} AI-generated clinical datasets need systematic checking against regulatory reference standards before anyone can call them production-ready.
+\end{enumerate}
+
+These are infrastructure problems, not modeling problems. A more capable model produces marginally cleaner output, but without frameworks that verify cross-domain consistency, wrap legacy systems non-destructively, and leave a regulatory-grade audit trail, that output still cannot ship. This reframing---which redirected the work reported here from model improvement toward infrastructure design---is documented in Chapter~\hyperref[introduction]{1} and Appendix~C; we do not retrace it here.
+
+\subsection{Research Questions}\label{sec:research-questions-2}
+
+This paper addresses four research questions:
+
+\begin{itemize}
+\item
+  \textbf{RQ2a}: Can graph-based validation detect cross-domain clinical contradictions that industry-standard imperative validators structurally cannot express?
+\item
+  \textbf{RQ2b}: Can legacy SAS macro libraries be made AI-ready without modifying validated source code?
+\item
+  \textbf{RQ2c}: Can AI-generated clinical datasets meet the structural and value-level quality standards required for regulatory submission?
+\item
+  \textbf{RQ2d}: What compliance infrastructure is necessary for safe AI deployment in GxP environments?
+\end{itemize}
+
+\subsection{Scope and Sub-Studies}\label{sec:scope-and-sub-studies-1}
+
+The paper consolidates three interconnected studies into a single investigation of validation and compliance infrastructure:
+
+\begin{itemize}
+\item
+  \textbf{Study 1 (CAVE-Onc)}: Graph-constrained agentic validation for cross-domain contradictions in CDISC oncology submissions, with pre-registered evaluation against two industry validators (CORE and Pinnacle 21), held-out generalization and real-world transfer studies on two Project Data Sphere oncology trials, and expert review (Yan 2026a).
+\item
+  \textbf{Study 2 (Legacy Modernization)}: A systematic framework for evaluating and modernizing legacy SAS macro libraries for AI-ready clinical reporting (Yan 2026e).
+\item
+  \textbf{Study 3 (ADaM Validation)}: Automated ADaM dataset generation with regulatory validation against the FDA CDISCPilot01 reference submission (Yan 2025). \emph{Positioning note:} this study revisits ADSL generation, which Chapter~\hyperref[paper-one]{2} treats from the \emph{architecture} angle (graph-constrained workers). The two are distinct systems and are not pooled; here the object of study is the surrounding validation workflow (structural, population, and value-level checks with execute--validate--retry), and generation-centric framing is not repeated---readers wanting the generation comparison should read Chapter~\hyperref[paper-one]{2} Study~1 first.
+\end{itemize}
+
+Study~1 appears in published form as a peer-reviewed article (Yan 2026a); the CAVE-Onc numerical results reported in this chapter match the published version; where the chapter adds derived quantities (e.g., the held-out Clopper--Pearson interval) or uses different wording (it calls the article's L3 agent ``Layer 2''), this is noted in the text.
+
+\section{Background and Related Work}\label{sec:background-and-related-work-1}
+
+\subsection{CDISC Validation Landscape}\label{sec:cdisc-validation-landscape}\label{cdisc-validation-landscape}
+
+The CDISC Rules Engine (CORE) (CDISC 2026) is an open-source, imperative validation framework for SDTM and ADaM datasets. Its rules execute as vectorized pandas operations over isolated domain DataFrames, evaluating field lengths, controlled terminology, and required variables. Pinnacle 21 (Pinnacle 21 2024), by contrast, runs its own proprietary validation engine, which executes the FDA-published conformance rules; as of Community 4.0 it can also execute the CORE engine alongside its own engines, and our comparison ran its FDA engine (FDA 2405.2). The CORE architecture carries a built-in expressiveness boundary: a rule can reference at most one domain, or a pre-joined pair, which rules out the multi-domain joins that clinical reasoning patterns such as RECIST 1.1 overall-response verification require.
+
+\subsection{RECIST 1.1 and Oncology Response Assessment}\label{sec:recist-1.1-and-oncology-response-assessment}
+
+RECIST 1.1 (Eisenhauer et al. 2009) is the standard response-assessment framework for solid-tumor trials. Determining overall response means synthesizing target-lesion measurements (the TR domain), non-target-lesion assessments (RS), and new-lesion status (TU)---an inherently cross-domain operation. The Table 7 decision matrix maps these three inputs to one of five categories (CR, PR, SD, PD, NE), each gated by specific clinical criteria.
+
+\subsection{Legacy SAS Macro Libraries}\label{sec:legacy-sas-macro-libraries}
+
+SAS remains the dominant language for regulatory submissions, with industry surveys and FDA submission analyses consistently placing SAS-generated output as the majority format for electronic submissions (pharmaverse 2024; Yan et al. 2025). Large pharmaceutical organizations have historically built in-house macro libraries that, in the published case-study literature, range from low-hundreds into the many hundreds of callable components and have been maintained across decade-plus development cycles (Yan et al. 2025). The case-study library analyzed in Study~2 of this paper (558 components over \(\approx\)15 years; Section~\hyperref[legacy-library-profile]{3.4.2.1}) sits in the upper portion of that published range, so it is best read as a single-organization data point rather than as a representative sample of the industry. These libraries encode validated domain knowledge yet resist AI integration on two counts: their RTF outputs are opaque to machine parsing, and any source modification triggers re-validation costs that often exceed the perceived benefit.
+
+\subsection{Graph-Based Validation}\label{sec:graph-based-validation}
+
+SHACL (Shapes Constraint Language) (W3C 2017) defines a standard constraint language for graphs in the Resource Description Framework (RDF), the web-standard model in which data are stored as subject--predicate--object triples. SHACL-SPARQL extends it with embedded SPARQL queries, so cross-domain joins, temporal comparisons, conditional-existence checks, and valueset cross-references can all live inside a single constraint block. pySHACL (RDFLib 2024) provides mature Python support for SHACL-SPARQL validation.
+
+\section{Methods}\label{sec:methods-1}
+
+This section reports three studies, one per level of the compliance gap identified in Section~\hyperref[X4165f02e2ff9c0dcc7d8428d3cc86af9ae49071]{3.1.1}. Study~1 (Section~\hyperref[study-1-cave-onc-architecture]{3.3.1}) builds and evaluates CAVE-Onc, the graph-constrained validation engine for cross-domain semantic contradictions, and addresses RQ2a and the audit-trail component of RQ2d; Study~2 (Section~\hyperref[study-2-legacy-modernization-framework]{3.3.2}) evaluates and modernizes a legacy SAS macro library for AI readiness, addressing RQ2b; Study~3 (Section~\hyperref[study-3-adam-validation-pipeline]{3.3.3}) validates AI-generated ADaM datasets against a regulatory reference standard, addressing RQ2c and, with the other two, RQ2d. Three studies are needed because the gap opens at three levels---semantic validation, legacy integration, and output verification---and no single design covers all three; Section~\hyperref[p2-discussion]{3.5} discusses how the results compose into a layered compliance stack.
+
+\subsection{Study 1: CAVE-Onc Architecture}\label{sec:study-1-cave-onc-architecture}\label{study-1-cave-onc-architecture}
+
+CAVE-Onc (Cross-domain Agentic Validation Engine for Oncology) is a two-layer, graph-constrained validation engine for detecting cross-domain clinical contradictions in CDISC oncology submissions. Examples of the contradiction classes it targets (from the published archetype catalog) include: a tumor sum of diameters down by at least 30\% while RS records progressive disease at the same visit (A01); a new lesion added in TU without escalation of the response in RS (A02); an exposure start date after an attributed adverse event (A03); non-target progression while RS records stable disease (A06); and an overall response that contradicts the RECIST Table 7 decision matrix (A19). The ten archetypes with no CORE counterpart (A01--A07, A18--A20) require joining two or more SDTM domains and applying clinical decision logic; the other ten (A08--A17) correspond to existing CORE rules. An XPT-to-RDF adapter feeds the two analytical layers: a declarative SHACL layer (Layer~1) for pattern-based constraints, and an agentic reasoning layer (Layer~2) for decision-matrix logic that SHACL cannot naturally express. The two layers run in sequence over the same RDF graph; for historical reasons the agent module is named \texttt{L3} in the codebase, but architecturally it is the second and final analytical layer, and we refer to it as Layer~2 throughout. Figure~\hyperref[fig:cave-arch]{3.1} shows the end-to-end pipeline.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=358.2pt,height=0.78\textheight,keepaspectratio]{media/figure_3-1.png}
+\caption{CAVE-Onc two-layer validation pipeline. XPT files for nine oncology domains are converted to an RDF knowledge graph, validated by Layer~1 (111 SHACL shapes via pySHACL), reasoned over by the Layer~2 LangGraph CaveAgent (RECIST Table~7), and recorded in a tamper-evident audit store.}\label{fig:n3.1}\label{fig:cave-arch}
+\end{figure}
+
+\subsubsection{XPT-to-RDF Adapter}\label{sec:xpt-to-rdf-adapter}
+
+SAS Transport (XPT) files for nine oncology domains (TU, TR, RS, EX, DM, AE, DS, TA, SUPPDM) are converted to RDF triples by a custom adapter that preserves variable labels, controlled-terminology bindings, and RELREC foreign-key relationships under a dedicated CAVE namespace. The adapter handles trial-design domains that lack USUBJID (such as TA) through hash-based IRIs and expands SUPPDM qualifiers (QNAM/QVAL) into semantic triples for downstream cross-domain reasoning.
+
+\subsubsection{Layer 1: SHACL Validation}\label{sec:layer-1-shacl-validation}
+
+The RDF graph is validated against 111 SHACL shapes using pySHACL, partitioned into three categories:
+
+\begin{itemize}
+\item
+  \textbf{85 CORE-ported shapes} (69.7\% port rate from 122 oncology CORE rules): single-domain rules ported with zero expressiveness compromise via De Morgan expansion (58.8\%), polarity flip (35.3\%), and direct translation (5.9\%). The 37 unportable rules split into 31 cross-domain join rules and 6 row-set uniqueness rules.
+\item
+  \textbf{8 RECIST derivation shapes}: SHACL-SPARQL shapes authored from RECIST 1.1 clinical criteria, enforcing target-lesion JOIN patterns, lymph-node short-axis values, two-stage baseline sub-queries, and confirmation-window requirements.
+\item
+  \textbf{18 archetype-specific SHACL-SPARQL shapes}: cross-domain constraint shapes targeting 18 of the 20 contradiction archetypes (A01--A15, A17, A18, A20) through nine constraint patterns---tumor-response consistency, new-lesion detection, temporal consistency, visit alignment, supplemental-qualifier cross-reference, valueset cross-reference, conditional existence, date derivation, and cross-record consistency; A16 has no dedicated archetype shape and is caught by the domain shapes its duplicated record re-triggers, and A19 is handled by the agent layer.
+\end{itemize}
+
+\subsubsection{Layer 2: LangGraph Agent}\label{sec:layer-2-langgraph-agent}
+
+The CaveAgent implements RECIST Table 7 overall-response verification as a LangGraph state machine with typed Pydantic schemas and SPARQL query tools. For each subject the agent (1) queries the target-lesion sum-of-longest-diameters (SLD) change from baseline; (2) queries the non-target overall response; (3) queries new-lesion status; (4) applies the RECIST Table 7 decision matrix; and (5) compares the expected response against RSORRES, emitting a trace on conflict. This layer exists precisely because the Table 7 logic is a multi-step decision procedure: it is awkward to encode as a declarative shape but natural as an agent workflow with typed tool calls.
+
+\subsubsection{Audit Trail}\label{sec:audit-trail}
+
+All validation traces are written to an append-only SQLite write-ahead-log (WAL) store with a Merkle hash chain linking consecutive entries, providing a tamper-evident audit-trail foundation compatible with 21 CFR Part 11 requirements. This is a design enabler, not a Part 11 certification.
+
+\subsubsection{Evaluation Design}\label{sec:evaluation-design}
+
+Evaluation was pre-registered (OSF: \url{https://osf.io/fx2ky}) around four hypotheses. Table~\hyperref[tab:cave-hypotheses]{3.1} states each hypothesis as pre-registered---the construct it tests and the rationale, the directional operational prediction with its numeric threshold, the outcome measure, and the statistical test or decision rule---so that the Results section can be read as a direct scorecard against this table.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(468pt - 8\tabcolsep) * \real{0.0708}}
+  >{\raggedright\arraybackslash}p{(468pt - 8\tabcolsep) * \real{0.2446}}
+  >{\raggedright\arraybackslash}p{(468pt - 8\tabcolsep) * \real{0.1996}}
+  >{\raggedright\arraybackslash}p{(468pt - 8\tabcolsep) * \real{0.2098}}
+  >{\raggedright\arraybackslash}p{(468pt - 8\tabcolsep) * \real{0.2753}}@{}}
+\caption{Pre-registered hypotheses, predictions, and decision criteria for the CAVE-Onc evaluation (OSF: \url{https://osf.io/fx2ky}). The final column records the decision rule together with the observed outcome reported in Section~\hyperref[study-1-cave-onc-results]{3.4.1}.}\label{tab:n3.1}\label{tab:cave-hypotheses}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Hyp.}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Construct \& rationale}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Operational prediction (directional, with threshold)}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Outcome measure}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Statistical test / decision rule}
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Hyp.}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Construct \& rationale}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Operational prediction (directional, with threshold)}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Outcome measure}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Statistical test / decision rule}
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+H1 & Complementarity: Layer~1 and CORE occupy different rule classes, so on clean data their flag sets should be near-disjoint & Jaccard similarity of the two flag sets \(< 0.10\) on clean reference data & Jaccard index over deduplicated (USUBJID, rule\_id) flag tuples (CDISCPilot01, 52 subjects, domains DM/EX) & One-sided comparison against the pre-registered 0.10 bound; observed 0.004 \(\rightarrow\) supported \\
+H2 & Novelty: cross-domain contradiction archetypes are inexpressible in CORE's domain-scoped rule language, so CAVE should detect archetypes CORE misses & CAVE detects \(\geq 1\) archetype that CORE does not (direction: CAVE \(>\) CORE on per-archetype detection) & Per-archetype binary detection on the 20-archetype injected corpus (Track B) & McNemar exact test on discordant pairs; Clopper--Pearson 95\% CI on CAVE's detection rate; observed 10/10 on the ten non-CORE archetypes vs.~0/10 for CORE (\(p = 0.002\)), and 12/20 archetypes detected by CAVE but missed by CORE overall (\(p < 0.001\)) \(\rightarrow\) supported \\
+H3 & Agent value: decision-matrix reasoning (RECIST Table~7) needs the agentic layer, so Layer~2 should detect archetypes Layer~1 alone misses & \(\geq 1\) archetype detected by the full pipeline but not by the Layer~1-only ablation (per-archetype flag delta vs.~clean baseline) & Detection difference between Layer~1-only and full-pipeline configurations & Ablation comparison on Track B; observed 1 archetype (A19, the RECIST Table~7 case) added \(\rightarrow\) supported \\
+H4 & Runtime: agentic validation is deployable only if its overhead over the existing validation step is bounded & Full-pipeline runtime \(\leq 10 \times\) the clean-data Layer~1 baseline & Per-archetype wall-clock runtime, full pipeline vs.~clean-data baseline & Threshold comparison; observed \(1.06 \times\) (110.057~s vs.~103.390~s) \(\rightarrow\) supported \\
+& & & & \\
+\end{longtable}
+
+\textbf{Track A} (complementarity): CDISCPilot01 data (52 subjects; the DM and EX general-observation domains of this public Alzheimer's-trial reference) validated by both CAVE Layer~1 and the CORE CLI, with flag sets compared as (USUBJID, rule\_id) tuples.
+
+\textbf{Track B} (novelty): 20 contradiction archetypes injected into clean pharmaversesdtm data using a RELREC-preserving corpus generator. The archetypes split by provenance: ten (A08--A17) were derived from CORE conformance rules---CAVE re-expresses them, so detection on this class demonstrates portability rather than novelty---while the remaining ten (A01--A07, A18--A20) have no corresponding CORE rule. The 20-archetype target was set on substantive rather than statistical grounds: twenty was the smallest number that saturated the nine cross-domain constraint patterns we identified from a manual review of RECIST 1.1 oncology reviewer notes and that covered, with at least two instances each, the four pattern families (temporal consistency, response-derivation integrity, value-set cross-reference, conditional existence). The corpus is therefore a \emph{pattern-coverage} corpus rather than a statistical sample; the appropriate inferential question is whether CAVE detects every pattern family (which it does) rather than whether 20 archetypes give a tight confidence interval. With 20 archetypes and a binomial outcome, the 95\% Clopper--Pearson interval on a 20/20 detection rate is {[}83.2\%, 100.0\%{]}, which we report alongside every detection result so that the finite-sample uncertainty is visible. The Clopper--Pearson interval is the exact binomial interval: its coverage is guaranteed to be at least the nominal 95\% for any sample size, which matters here because the decisive counts in this study are tiny---twenty constructed archetypes, and only five in the held-out evaluation below. The price of that guarantee is conservatism: these intervals are wider than approximate alternatives such as the Wilson intervals used in Chapter~\hyperref[paper-one]{2}, and we accept the width rather than risk overstating precision. Four configurations were evaluated---the Pinnacle 21 Community engine (its own engine executing the FDA conformance rules, v.~2405.2), CORE v0.15, the Layer~1-only ablation, and full CAVE (Layer~1 + Layer~2)---with both industry validators run empirically and detection scored as binary per archetype under per-archetype adjudication. Three domain experts (each with \(\geq 10\) years of oncology CDISC experience) independently validated all 20 archetypes against a written rubric (Appendix~E, Table~S5) that defined three rating categories: \texttt{valid} (the archetype represents a real contradiction a regulatory reviewer would flag), \texttt{uncertain} (the archetype is protocol-dependent and could be valid or invalid depending on study rules), and \texttt{invalid} (the archetype is not a contradiction under any reasonable interpretation). Experts were instructed to rate \emph{whether the archetype is a real defect class}, not whether CAVE detected it; their workbook, however, contained the archetype descriptions together with detection examples and agent traces (Yan 2026a), so expert validity and system detection are not fully independent measurements.
+
+\begin{figure}[htbp]
+\begin{Verbatim}[fontsize=\normalsize,baselinestretch=1.552]
+ID   Domains   The contradiction (as injected)                    Caught by
+A01  RS,TR,TU  Tumor SLD down 30% but RSORRES = "PD" same visit   Layer 1
+A02  RS,TU     New lesion T09 at V2, but RS stays "SD"            Layer 1
+A19  RS,TR,TU  Recorded overall response contradicts the RECIST
+               Table 7 verdict computed from TR/RS/TU inputs      Layer 2
+\end{Verbatim}
+\caption{Three of the twenty contradiction archetypes, shown concretely (excerpted from the archetype registry and per-archetype injection detail in the published article's S1 File, Tables S1 and S4). Each row is a defect class a regulatory reviewer would flag, and each requires joining the named domains to see: in A01 the response assessment (RS) disagrees with the lesion measurements (TR); in A02 the new-lesion record (TU) never triggered a response escalation (RS); A19 is the RECIST Table~7 decision-matrix case that only the Layer~2 agent detects. The remaining seventeen archetypes follow the same pattern across the nine constraint families named in the text.}\label{fig:n3.2}
+\end{figure}
+
+\subsection{Study 2: Legacy Modernization Framework}\label{sec:study-2-legacy-modernization-framework}\label{study-2-legacy-modernization-framework}
+
+\subsubsection{Evaluation Methodology}\label{sec:evaluation-methodology}
+
+The framework evaluates a legacy SAS macro library through four activities: component taxonomy, dependency analysis, complexity metrics, and coverage assessment. The \emph{component taxonomy} classifies every callable macro into one of six functional types, defined here so that subsequent counts are interpretable: \textbf{data preparation} (macros that read source datasets, apply inclusion/exclusion filters, derive analysis-ready variables, and produce intermediate analysis datasets---for example, a macro that takes the SDTM AE domain and adds treatment-emergent flags); \textbf{statistical computation} (macros that consume analysis-ready data and produce numeric results---mean summaries, logistic regression calls, Kaplan--Meier estimates, confidence intervals); \textbf{formatting/display} (macros that take a numeric result and produce a display-formatted cell---applying precision rules, \(p\)-value thresholds like \texttt{\textless{}0.001}, or sentinel strings); \textbf{rendering} (macros that write output to a destination format---RTF, PDF, ODS); \textbf{utility/helper} (string manipulation, macro-variable resolution, option management, log suppression); and \textbf{orchestration} (macros that sequence other macros and produce a complete report). The remaining three activities are: \emph{dependency analysis} (call-graph extraction with diagnostic queries for dependency clusters, orphan macros, circular dependencies, and hub macros); \emph{complexity metrics} (LOC, parameter count, nesting depth, efferent coupling, cohesion); and \emph{coverage assessment} (mapping macros to report types to quantify redundancy).
+
+\subsubsection{Five-Phase Pipeline Architecture}\label{sec:five-phase-pipeline-architecture}
+
+Clinical report production is organized into five sequential phases with explicit input/output contracts:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  \textbf{ADaM Derivation}: YAML-configured derivation rules (7 macros).
+\item
+  \textbf{Data Preparation}: analysis-ready transformations (35 macros).
+\item
+  \textbf{Compute}: statistical analyses with a standard output schema (21 macros).
+\item
+  \textbf{IR Transform}: conversion to typed Intermediate Representation (3 components).
+\item
+  \textbf{Render}: format-agnostic output generation (RTF, PDF, HTML, JSON).
+\end{enumerate}
+
+\subsubsection{Intermediate Representation (IR)}\label{sec:intermediate-representation-ir}
+
+The central architectural move is a typed cell grid: \textbf{ir\_cells} (one row per cell---row\_id, col\_id, raw numeric cell\_value, formatted display cell\_formatted, and cell\_type from a controlled vocabulary) and \textbf{ir\_structure} (row/column dimension definitions with display labels, sort order, indent level, and element\_type). Four structural-validity rules govern the grid: completeness, contiguity, uniqueness, and consistency. Figure~\hyperref[fig:ir-excerpt]{3.3} shows both artifacts in miniature.
+
+\begin{figure}[htbp]
+\begin{Verbatim}[fontsize=\normalsize,baselinestretch=1.552]
+# Bridge-map entry (YAML) -- wraps the unchanged legacy macro
+- legacy_id: demographics_t1412
+  native_target: demographics
+  output_dataset: work.t1412
+  column_role_map: {ROWLBL: row_header, TRT01A: group, COL1: value}
+  cell_type_map: {COL1: PERCENTAGE}
+  sort_key: [ROWLBL]
+
+# Captured IR cell (ir_cells, one row shown)
+report_id=T-14.1.1  row_id=4  col_id=2
+cell_value=61.6  cell_formatted="53 (61.6%)"  cell_type=PERCENTAGE
+\end{Verbatim}
+\caption{The Intermediate Representation in miniature (excerpted from the published Frontiers article's Listing~1). Top: a YAML bridge-map entry that wraps one legacy macro call without modifying its source, declaring how its output columns map onto the standard schema. Bottom: a single captured cell in the typed \texttt{ir\_cells} grid, carrying both the raw numeric value and the formatted display string---the separation that lets an LLM reason about the number (61.6) instead of parsing the RTF text (``53 (61.6\%)'').}\label{fig:n3.3}\label{fig:ir-excerpt}
+\end{figure}
+
+\subsubsection{Non-Destructive Adoption Pattern}\label{sec:non-destructive-adoption-pattern}
+
+The framework supports two deployment modes, distinguished solely by bridge-map entry configuration:
+
+\begin{itemize}
+\item
+  \textbf{Coexistence mode}: every legacy macro executes unchanged; adapter metadata maps its output onto the standard compute schema; IR and JSON export are produced above the compute step regardless of source.
+\item
+  \textbf{Consolidation mode}: selected legacy macros are replaced by parameterized core macros configured through YAML, with parity validation confirming equivalence after each step.
+\end{itemize}
+
+The pattern draws on three software-engineering antecedents from regulated-system modernization---the Strangler Fig, Facade, and Anti-Corruption Layer patterns---and thereby decouples AI readiness from source-level modernization, making it available as a Day-0 capability. The economic content of this pattern is avoided re-validation cost: modifying the source of a validated macro triggers formal re-validation of the affected components, and for a library of 558 components a full source-level modernization would commit an organization to a validation project measured in person-months, together with its documentation and change-control burden (author's reasoned estimate; no public benchmark prices this step). Coexistence mode leaves the validated state untouched, so AI readiness arrives without purchasing that re-validation project; cell-level equivalence of the modernized pipeline is a separate question, documented in Section~\hyperref[coexistence-mode-parity]{3.4.2.2}.
+
+\subsubsection{Parity Validation}\label{sec:parity-validation}
+
+A dual-driver execution engine (LegacyDriver + NativeDriver) orchestrates side-by-side comparison. Cell-level comparison applies type-specific validation: exact string match for text cells (after normalization), epsilon tolerance for numeric cells, and structural comparison for listings. A gate-based workflow (Gates A--G) runs from structural pre-flight through full parity runs, with a reusable error taxonomy classifying divergences as infrastructure, parameter, semantic, or content errors.
+
+\subsection{Study 3: ADaM Validation Pipeline}\label{sec:study-3-adam-validation-pipeline}\label{study-3-adam-validation-pipeline}
+
+\emph{Why an AI pipeline here, rather than better code/data management?} A fair question is whether the ADaM-automation result is just an AI bolt-on papering over problems that would be better solved by disciplined SAS code and metadata management. The honest answer is that the two are complementary rather than substitutes. Disciplined metadata management can produce a correct ADaM once, by hand, but it does not address the recurring cost driver in this domain, which is that every new study protocol requires re-deriving an ADSL from scratch under protocol-specific rules, controlled-terminology updates, and shifting endpoint definitions. That re-derivation is currently done by senior statistical programmers, at a per-study cost we estimate---on the basis stated below, not as a measurement---at roughly two to five working days per ADaM dataset with independent QC, making it among the largest recurring variable-cost items in clinical programming. The estimate's basis is threefold: industry benchmarks put Phase 3 statistical-programming effort at 12--24 full-time-equivalent (FTE) months across 8--15 ADaM domains and 100--500 TLFs (Getz and Campo 2018; Getz 2014); independent double programming, the standard QC regime, multiplies programming effort by 1.6--2.0\(\times\) and extends timelines by 20--40\% (Yan et al. 2025); and spreading 12--24 FTE-months across 8--15 domains yields on the order of one to three FTE-months per domain, within which two to five working days for a single ADSL with QC---one of the simpler analysis datasets---is consistent with the author's nine-plus years of professional statistical-programming experience, including NDA submission leadership. The pipeline reported here targets exactly that variable cost: it does not replace validated source code (the Study~2 modernization framework handles that), and it does not improve the metadata layer that organizations already maintain. What it does is draft a protocol-specific ADaM, against the organization's existing specification and metadata, in minutes rather than days, leaving the senior programmer to review and sign rather than author from scratch. The contribution is therefore not ``AI instead of good engineering'' but ``AI for the per-study re-authoring burden that good engineering does not eliminate''. The empirical question the study answers is whether those drafts are good enough to enter a human review loop, which is what the three-dimension validation below assesses.
+
+The pipeline decomposes Subject-Level Analysis Dataset (ADSL) generation into 15 sequential derivation steps, each responsible for a defined subset of the 49 target variables. At each step the pipeline (1) receives the step specification; (2) generates R code using an LLM with pharmaverse context; (3) executes against actual SDTM data; (4) validates the output; and (5) retries with error context on failure, up to two retries.
+
+Validation spans three dimensions: \textbf{structural compliance} (49 expected variables present with correct types), \textbf{population accuracy} (254 intention-to-treat subjects with correct arm assignments), and \textbf{value-level correctness} (demographics, treatment dates, disposition, and population flags compared against CDISCPilot01 ground truth). Three independent runs assessed reproducibility.
+
+\subsection{Analysis Choices and Rationale}\label{sec:analysis-choices-and-rationale-1}
+
+Table~\hyperref[tab:analysis-choices-p2]{3.2} consolidates the inferential and descriptive devices used in this chapter, on the same terms as the corresponding table in Chapter~\hyperref[paper-one]{2}: the question each device answers, why it is the right tool, and its key assumption or limitation. The chapter's inferential posture in one sentence: detection claims rest on very small archetype counts, so exact binomial intervals (Clopper--Pearson) are reported everywhere and approximate intervals are avoided; and wherever a deterministic oracle exists (cell parity, gate checks), deterministic comparison is used instead of statistical inference at all.
+
+\begin{table}[htbp]\centering\hutabfont
+\begin{tabular}[]{@{}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.1702}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.2660}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.2978}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.2660}}@{}}
+
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Device}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Question it answers}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Why this device}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Key assumption / limitation}
+\end{minipage} \\
+\midrule\noalign{}
+
+Jaccard similarity & Do two validators flag the same records? & Set overlap (intersection over union); immune to inflation from the records neither engine flags & Ambiguous between rule-class complementarity and implementation divergence (stated in text) \\
+McNemar exact test & Do two engines disagree on per-archetype detection? & The paired-binary device; uses only discordant pairs; exact at tiny counts & Author-constructed corpus: a construction-validation contrast, reported for completeness \\
+Clopper--Pearson interval & Which true detection rates are compatible with \(x\) of \(n\)? & Exact binomial; coverage guaranteed at any \(n\), down to the held-out \(n = 5\) & Conservative; wider than the Wilson intervals used in Chapter~\hyperref[paper-one]{2} \\
+Fleiss' \(\kappa\) & Do three experts agree beyond chance? & Extends Cohen's \(\kappa\) to multiple raters and rating categories & Small panel (\(n = 3\)); sensitive to category prevalence \\
+Log--log scaling exponent / \(R^{2}\) & Does query time scale linearly with subjects? & The exponent reads directly as the scaling order; \(R^{2}\) as fit quality & Three cohort sizes; end-to-end scaling mildly super-linear (1.11) \\
+Cell-level parity (\(\epsilon\) tolerance) & Is modernized output numerically equivalent to legacy output? & Deterministic per-cell comparison; \(\epsilon\) absorbs floating-point noise & The 80\% threshold is an engineering decision rule, not a regulatory standard; parity is in-sample for the fix taxonomy \\
+Gate pass rates (Gates A--G) & Does each pipeline stage meet its input/output contract? & Deterministic pre-flight checks & Engineering devices with no inferential content \\
+& & & \\
+\bottomrule\noalign{}
+\end{tabular}\par\vspace{10pt}
+\caption{Analysis choices and rationale for this chapter. Exact binomial intervals are used throughout because the detection claims rest on small archetype counts; deterministic comparison is used wherever a ground-truth oracle exists. Each device is also justified in plain language at its first use in the text.}\label{tab:n3.2}\label{tab:analysis-choices-p2}
+\end{table}
+
+
+\section{Results}\label{sec:results-1}
+
+\subsection{Study 1: CAVE-Onc Results}\label{sec:study-1-cave-onc-results}\label{study-1-cave-onc-results}
+
+\subsubsection{Track A: Rule-Class Complementarity}\label{sec:track-a-rule-class-complementarity}
+
+On clean CDISCPilot01 reference data (52 subjects), CAVE Layer~1 and CORE produced almost entirely disjoint flag sets: Jaccard similarity = 0.004 (24 overlapping pairs of 6,720 total unique pairs), meeting H1's pre-registered threshold (\textless{} 0.10). The Jaccard index---the intersection of two sets divided by their union---is the right device for comparing flag sets because it ignores the enormous number of (subject, rule) pairs on which both engines are silent; ordinary percent agreement would be inflated toward 1 by that shared silence and would mask exactly the divergence we are testing for. Two caveats bound what this can be read to show. First, Layer~1 raised 5,803 flags on \emph{clean} reference data---roughly 112 per subject---which is better described as high-sensitivity (or low-specificity) screening behavior than as complementarity per se; the false-positive profile of these flags against expert adjudication has not been characterized. Second, because Layer~1's 85 ported shapes are described as faithful ports of CORE-expressible rules, a faithful port \emph{should} overlap CORE's flags substantially, and a near-zero Jaccard is equally consistent with implementation-level divergence (e.g., differing key granularity, severity classification, or execution semantics) as with genuine rule-class complementarity; H1 as pre-registered cannot distinguish these explanations. Two of 18 CORE rules reached recall = 1.0 (CORE-000655 and CORE-000656, arm-assignment consistency in DM, where Layer~1 produced 306 flags per rule against CORE's 12 on the same 52-subject data---a count difference consistent with per-record versus aggregated firing, though the source record does not fully reconcile the granularity, and we flag it rather than explain it away); the remaining 16 had recall = 0.0. Table~\hyperref[tab:cave-tracka]{3.3} shows the flag-set comparison: of 6,744 flags raised by the two systems, only 24 pairs overlap.
+
+\begin{table}[htbp]\centering\hutabfont
+\begin{tabular}[]{@{}
+  >{\raggedright\arraybackslash}p{(255.3pt - 6\tabcolsep) * \real{0.2700}}
+  >{\raggedleft\arraybackslash}p{(255.3pt - 6\tabcolsep) * \real{0.2700}}
+  >{\raggedleft\arraybackslash}p{(255.3pt - 6\tabcolsep) * \real{0.2100}}
+  >{\raggedleft\arraybackslash}p{(255.3pt - 6\tabcolsep) * \real{0.2500}}@{}}
+
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Metric}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+\textbf{CAVE Layer~1}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+\textbf{CORE}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+\textbf{Overlap}
+\end{minipage} \\
+\midrule\noalign{}
+
+Total flags & 5,803 & 941 & 24 \\
+DM domain & 5,108 & 343 & --- \\
+EX domain & 591 & 598 & --- \\
+Unknown & 104 & 0 & --- \\
+Unique rules & --- & 18 & --- \\
+& & & \\
+\bottomrule\noalign{}
+\end{tabular}\par\vspace{10pt}
+\caption{Track A flag comparison on clean CDISCPilot01 reference data (52 subjects; the DM and EX general-observation domains of the public CDISC Pilot study---an Alzheimer's-trial reference, used here as clean structural data rather than as oncology content). The Jaccard similarity between the Layer~1 and CORE flag sets is 0.004 (24 overlapping pairs of 6,720 unique pairs). As discussed in the text, this near-disjoint outcome is \emph{ambiguous} between rule-class complementarity (H1) and implementation-level divergence, and Layer~1's 5,803 flags on clean reference data (\(\approx\)112 per subject) additionally indicate high-sensitivity behavior whose false-positive profile has not been characterized.}\label{tab:n3.3}\label{tab:cave-tracka}
+\end{table}
+
+
+\begin{figure}[htbp]
+\begin{Verbatim}[fontsize=\normalsize,baselinestretch=1.552]
+Rule:            CORE-000655   CORE-000656   CORE-000929
+CORE flags:      12            12            2
+Layer-1 flags:   306           306           0
+\end{Verbatim}
+\caption{What validation output looks like: per-rule flag counts on the clean CDISCPilot01 Track-A data (52 subjects), CAVE Layer~1 against CORE, for the three rules shown (excerpted from the published article's S1 File, Table~S3). Rules CORE-000655/656 check arm-assignment consistency in DM: Layer 1 produced 306 flags per rule versus CORE's 12, which the published article attributes to the broader matching scope of SHACL shapes operating over the full RDF graph rather than a filtered domain DataFrame---and CORE-000929 illustrates the reverse direction. Flags are recorded as (USUBJID, rule\_id) tuples, which is what the Jaccard comparison in Table~\hyperref[tab:cave-tracka]{3.3} is computed over.}\label{fig:n3.4}
+\end{figure}
+
+\subsubsection{Track B: Contradiction Detection}\label{sec:track-b-contradiction-detection}
+
+On the 20-archetype injected corpus, the full CAVE pipeline detected \textbf{20/20 archetypes} (100\%; exact binomial 95\% CI 83.2\%--100.0\%): 19 via Layer~1 SHACL-SPARQL constraints (the 18 archetype shapes, plus A16 caught as a structural side-effect) and one (A19, the RECIST Table 7 overall-response contradiction) exclusively by the Layer~2 agent. The two industry validators, both run empirically with per-archetype adjudication, detected substantially fewer: CORE v0.15 detected \textbf{8/20} (40\%; 95\% CI 19.1\%--63.9\%) and the Pinnacle 21 Community engine (executing the FDA conformance rules, v.~2405.2) detected \textbf{6/20} (30\%; 95\% CI 11.9\%--54.3\%). The crux of the expressiveness claim is where those detections fall. All eight CORE detections and all six FDA-engine detections lie within the ten CORE-seeded structural archetypes (A08--A17, derived from CORE's own rule corpus); on the ten non-CORE cross-domain RECIST/semantic archetypes (A01--A07, A18--A20), both industry engines detected 0/10 against CAVE's 10/10. Because the archetypes and the detection shapes were authored by the same researcher---18 shapes targeting 18 archetypes, with A16 caught by the domain shapes and A19 by the agent---this split is a \emph{construction-validation} result: engines that structurally cannot express cross-domain rules were run on a corpus built from exactly such rules, so the McNemar contrasts (exact \(p = 0.002\) per engine on the cross-domain subset; \(p < 0.001\) across all 20) are reported for completeness but carry essentially no inferential information about real-world detection. (For the reader meeting the device for the first time: McNemar's test is the standard choice for paired binary outcomes---here the same archetypes each scored ``detected / not detected'' by two engines---because it uses only the discordant pairs on which the two engines disagree, and its exact form remains valid at the tiny discordant counts involved.) The informative generalization evidence is deliberately reported separately: the held-out archetypes (\textbf{3/5 detected}; 95\% CI 14.7\%--94.7\%) and the real-data transfer studies below. Figure~\hyperref[fig:cave-heatmap]{3.5} shows the detection pattern across all four configurations.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{media/figure_3-5.png}
+\caption{Contradiction-archetype detection across configurations. The Pinnacle 21 Community engine (executing the FDA conformance rules) detects 6 of the 20 archetypes and CORE v0.15 detects 8, all within the CORE-seeded structural class (A08--A17); Layer~1 alone detects 19 (missing A19, the RECIST Table~7 case); the full CAVE pipeline detects all 20. Blue indicates detection; grey indicates no detection.}\label{fig:n3.5}\label{fig:cave-heatmap}
+\end{figure}
+
+Table~\hyperref[tab:cave-trackb]{3.4} gives the detection rate and exact binomial confidence interval for each configuration. The interval for the full pipeline ({[}83.2\%, 100.0\%{]}) reflects the finite 20-archetype sample, not measured failures.
+
+\begin{table}[htbp]\centering\hutabfont
+\begin{tabular}[]{@{}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.6499}}
+  >{\raggedleft\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.1089}}
+  >{\raggedleft\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.0794}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.1618}}@{}}
+
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Configuration}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+\textbf{Detected}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+\textbf{Rate}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{95\% CI}
+\end{minipage} \\
+\midrule\noalign{}
+
+Pinnacle 21 Community (own engine executing FDA conformance rules, v.~2405.2) & 6/20 & 30\% & {[}11.9\%, 54.3\%{]} \\
+CORE v0.15 & 8/20 & 40\% & {[}19.1\%, 63.9\%{]} \\
+Layer~1 only (ablation) & 19/20 & 95\% & {[}75.1\%, 99.9\%{]} \\
+Full CAVE (Layer~1+Layer~2) & 20/20 & 100\% & {[}83.2\%, 100.0\%{]} \\
+Held-out archetypes (full CAVE) & 3/5 & 60\% & {[}14.7\%, 94.7\%{]} \\
+& & & \\
+\bottomrule\noalign{}
+\end{tabular}\par\vspace{10pt}
+\caption{Track B contradiction-detection results by configuration on the 20-archetype injected corpus. Both industry validators were run empirically with per-archetype adjudication; every industry-engine detection falls within the ten CORE-seeded structural archetypes (A08--A17), while the full two-layer pipeline detects all 20, including the ten non-CORE cross-domain archetypes on which both industry engines score 0/10. Because the corpus was authored to target rule classes those engines structurally cannot express, the 10/10-versus-0/10 split is a \emph{construction-validation} result---expected by design---and the McNemar \(p\)-values (0.002 per engine on the cross-domain subset) are reported only for completeness, not as the inferential basis of the claim; the informative generalization estimates are the held-out-archetype row (3/5) and the real-data transfer results in the text. The single archetype separating Layer~1 from the full pipeline is A19, the RECIST Table~7 case. Exact binomial (Clopper--Pearson) intervals.}\label{tab:n3.4}\label{tab:cave-trackb}
+\end{table}
+
+
+\subsubsection{Ablation}\label{sec:ablation}
+
+The Layer~1-only ablation detected 19/20 archetypes; adding Layer~2 brought it to 20/20. The single additional detection is the RECIST Table 7 decision-matrix case, and it is worth being precise about where the intelligence sits: the Table~7 decision logic inside the Layer~2 component is \emph{deterministic code}---a flat 34-row dictionary---so a plain function calling that dictionary would detect A19 identically; the state machine in Layer~2 orchestrates the queries and the lookup, and the LLMs contribute verification and narrative generation, not the detection arithmetic. The defensible claim is therefore not that an agentic layer is \emph{architecturally necessary} for decision-matrix checks, but that the agent layer is the most \emph{maintainable} home for this class among the implementations tested: expressing A19 as a single SHACL-SPARQL constraint requires a 34-deep nested \texttt{IF()} chain that overruns the rdflib parser limit and exposes zero testable sub-components, whereas the Layer~2 version encodes the same logic as a flat 34-row dictionary (cyclomatic complexity 1) distributed across 22 unit-testable blocks (mean cyclomatic complexity 2.82; maximum nesting depth 7 versus 34). The agent version is longer in raw lines (241 versus 36, because it carries scaffolding); the advantage is structural---modularity and testability---not brevity. Both implementations are functionally equivalent: each detects the injected A19 contradiction. Layer~2 executed on all 20 runs but triggered a detection on only one (a 5\% effective detection rate): its cost is compute on every run, while its detection value is concentrated in the decision-matrix class.
+
+\subsubsection{Generalization beyond Constructed Archetypes}\label{sec:generalization-beyond-constructed-archetypes}
+
+To test whether detection depends on shapes authored with knowledge of the injected mutation patterns, five held-out archetypes (H01--H05) were authored \emph{after} the shape library was frozen, and no new shapes were added. The existing shapes detected \textbf{3 of 5} (60\%; exact Clopper--Pearson 95\% CI 14.7\%--94.7\%---an interval that honestly conveys how little five archetypes can pin down): H01 was caught by the new-lesion shape and H04 by a value-robust shape, while H03 was caught only \emph{coincidentally} by the Layer~2 Table~7 agent rather than by a targeted shape, so the shape library's own generalization estimate is closer to 2/5. Two archetypes were genuinely missed: H02 (consent recorded after first exposure) and H05 (exposed but unassigned to an arm). This result is the honest counterpart to the 20/20 Track B figure and the most informative detection estimate in this study: the frozen shape library generalizes to mutation classes structurally similar to the constructed corpus and fails outside them. Five held-out archetypes is a very small validation set; expanding it is the single change that would most strengthen this line of evidence, and we identify it as the highest-priority future work for this system.
+
+\subsubsection{Real-World Data Validation}\label{sec:real-world-data-validation}
+
+Two independent Project Data Sphere oncology trials were mapped to SDTM and validated: Synta 4783-08 (325 subjects) and the CA012 metastatic breast cancer trial (227 subjects). Mapping fidelity was locked by regression tests: the sum-of-longest-diameters invariant (SUMDIAM equal to the sum of target-lesion LDIAM values) held for 760/815 (93\%) Synta visits---the 55 exceptions being systematic lymph-node short-axis cases, disclosed as a mapping limitation---and for 549/549 (100\%) CA012 visits, with zero orphan lesion links in either trial. Two experiments were run. \textbf{E1 (naturalistic specificity)}: on unmutated real data, CAVE raised 0.06 (Synta) and 0.09 (CA012) archetype flags per subject, indicating a low natural false-flag rate. \textbf{E2 (mutation-transfer recall)}: archetype mutations transferred into the real datasets were re-detected under a subject-specific detection criterion at 10/11 applicable archetypes (90.9\%) on Synta and 16/18 (88.9\%) on CA012. Applicability was determined by data availability, and the gaps are named rather than hidden: A03 requires an attributed-AE domain these trials lack; A19 requires the benchmark's single overall-response row; A07 and A20 are injector artifacts on CA012's sparse four-visit schedule; and Synta's lone A18 miss is an injector artifact that was detected on CA012. We frame this as a real-data specificity and transfer study, not a prevalence estimate.
+
+\subsubsection{Runtime Performance}\label{sec:runtime-performance}
+
+Full-pipeline runtime was 110.057~s per archetype (Layer~1: 110.032~s; Layer~2: 0.025~s), an overhead of \(1.06 \times\) relative to the clean-data Layer~1 baseline of 103.390~s. Note that this is not a like-for-like contrast---it compares the full pipeline on \emph{mutated} data against Layer~1 on \emph{clean} data---so it bounds the agent's added cost rather than measuring a treatment effect; it remains comfortably within the pre-registered \(\leq 10 \times\) threshold (H4 supported). The Layer~2 figure of 25~ms is the full RECIST Table~7 derivation over all subjects (\(\approx\)3.1~ms per subject across eight subjects), not an A19-specific cost. Two further results address scalability directly. First, re-running the 18 archetype constraint queries on the Oxigraph backend cut aggregate SPARQL time from 48.6~s to 1.4~s (34.7\(\times\) aggregate; median 32.3\(\times\) per query). Second, a large-scale benchmark on synthetic cohorts of 918, 2,142, and 4,896 subjects (up to 1.4~million triples, Oxigraph backend) showed query-time scaling that is \emph{linear for practical purposes} (log--log exponent 0.982, \(R^{2} = 0.99\); the exponent of a log--log fit reads directly as the scaling order---1.0 is exactly linear---and \(R^{2}\) measures how well that power law fits the three cohort sizes): approximately 5~ms per subject, 200--234 subjects per second, 4,900 subjects in \(\approx\)24~s of query time, and peak memory of 1.5/3.1/6.5~GB across the three cohort sizes; end-to-end scaling, including XPT-to-RDF conversion, was mildly super-linear (exponent 1.11). On the two real oncology cohorts described above, a full single-pass validation took \(\approx\)91~s (Synta, 325 subjects) and \(\approx\)42~s (CA012, 227 subjects). Figure~\hyperref[fig:cave-timing]{3.6} breaks the per-archetype runtime down by component.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=374.4pt,height=0.78\textheight,keepaspectratio]{media/figure_3-6.png}
+\caption{Mean validation time per archetype by component. Layer~1 SHACL validation dominates (110.032~s); the Layer~2 agent adds a negligible 0.025~s (\(\approx\)25~ms, the full RECIST Table~7 derivation over all subjects), giving a full-pipeline time of 110.057~s---a 1.06\(\times\) overhead over the clean-data Layer~1 baseline (103.390~s).}\label{fig:n3.6}\label{fig:cave-timing}
+\end{figure}
+
+\subsubsection{Expert Validation}\label{sec:expert-validation}
+
+The three domain experts rated all 20 archetypes, with Fleiss' \(\kappa\) = 0.705 (substantial agreement)---Fleiss' \(\kappa\) being the extension of Cohen's \(\kappa\) to more than two raters, measuring agreement beyond chance across all three experts and the three rating categories at once and \textbf{zero archetypes rated invalid}. Four archetypes drew majority ``uncertain'' ratings (A04, A07, A12, and A20), each reflecting protocol-dependent interpretation rather than a defect; we therefore recommend per-study configurability for the corresponding shapes. LLM uncertainty triage of those four archetypes across four models (DeepSeek V3, GPT-4o, Claude Sonnet 4, GLM-4.6) reached 100\% unanimous consensus that all four were protocol-dependent. Trace readability for the A19 Layer~2 trace was rated a unanimous 4/5. These reviewers are computational and clinical domain experts, not a substitute for prospective regulatory review. Table~\hyperref[tab:cave-expert]{3.5} summarizes the validity and readability ratings.
+
+\begin{table}[htbp]\centering\hutabfont
+\begin{tabular}[]{@{}
+  >{\raggedright\arraybackslash}p{(253.8pt - 2\tabcolsep) * \real{0.7649}}
+  >{\raggedleft\arraybackslash}p{(253.8pt - 2\tabcolsep) * \real{0.2351}}@{}}
+
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Metric}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+\textbf{Value}
+\end{minipage} \\
+\midrule\noalign{}
+
+Reviewers (\(n\)) & 3 \\
+Fleiss' \(\kappa\) (3 categories) & 0.705 \\
+Interpretation (Landis \& Koch) & Substantial \\
+Unanimous ``valid'' & 14/20 (70\%) \\
+Majority ``valid'' & 16/20 (80\%) \\
+Majority ``uncertain'' & 4/20 (20\%) \\
+Any ``invalid'' & 0/20 (0\%) \\
+A19 trace readability (1--5 Likert) & 4/5 (unanimous) \\
+& \\
+\bottomrule\noalign{}
+\end{tabular}\par\vspace{10pt}
+\caption{Expert validation results (G8 archetype validity, G9 trace readability). Three oncology-CDISC experts (\(\geq\)10 years each) independently rated all 20 archetypes. No archetype was rated invalid; the four majority-``uncertain'' cases (A04, A07, A12, A20) reflect protocol-dependent interpretation, which an LLM uncertainty-triage layer (four models) unanimously classified as configurable rather than erroneous, and the A19 trace received a unanimous 4/5 readability rating.}\label{tab:n3.5}\label{tab:cave-expert}
+\end{table}
+
+
+\subsubsection{Layer 2 Multi-Model Verification}\label{sec:layer-2-multi-model-verification}
+
+Dual-channel verification across four LLMs split predictably: DeepSeek V3 and GPT-4o reached 100\% agreement with the deterministic logic, while Claude Sonnet 4 and GLM-4.6 reached 75\%, each preserving the non-standard \texttt{NON-CR/NON-PD} terminology instead of normalizing it to SD. The disagreement is a clinically defensible terminological ambiguity that multi-model cross-validation surfaced rather than an error. The deterministic A19 detection itself incurs \$0.000 in API cost; the LLM verification channel cost \$0.002--\$0.04 per call. The cost structure deserves emphasis, because it is the deployment-relevant property: the detection path is deterministic code, so validating one more submission costs seconds of compute and zero marginal dollars, whereas the manual alternative---a reviewer cross-checking recorded overall responses against lesion measurements and new-lesion records across three domains---is expert time measured in hours per submission package (author's reasoned estimate; no published benchmark prices this specific review step). Beyond verification, the Layer~2 agent generated clinician-readable narratives for all 20 archetypes.
+
+\subsection{Study 2: Legacy Modernization Results}\label{sec:study-2-legacy-modernization-results}
+
+\emph{How to read this section.} The procedure underlying the numbers below was: (i) select report types spanning the major TFL categories: 14 report types from an anonymized internal Phase III study (PROT008-SR1) and 5 from the public CDISCPilot01 benchmark; (ii) run the legacy SAS macros unchanged to produce the reference RTF (LegacyDriver); (iii) run the modernized pipeline for the same bridge-map entry on identical input data (NativeDriver), which produces a JSON IR plus an RTF render of its own; (iv) extract cell grids from both RTFs via the IR adapter; (v) compute cell-level parity as the fraction of cells whose raw numeric value (or normalized string value, for text cells) agrees within epsilon; (vi) triage divergences into the twelve-category taxonomy and route each category to either a fix-once framework patch or an organization-specific override. We report the per-report-type parity after the framework patches have been applied, and we make the divergence log available alongside the released code (Appendix~D).
+
+\subsubsection{Legacy Library Profile}\label{sec:legacy-library-profile}\label{legacy-library-profile}
+
+The case-study library held 558 callable macro components across 400 SAS files, totaling 372,698 lines of code developed over roughly 15 years. The taxonomy skewed heavily toward infrastructure: formatting/display (\textasciitilde150, 27\%), statistical compute (\textasciitilde120, 22\%), utility/helper (\textasciitilde100, 18\%), rendering (\textasciitilde80, 14\%), data preparation (\textasciitilde60, 11\%), and orchestration (\textasciitilde48, 9\%). Statistical compute---the analytically distinctive work---accounted for only 22\% of components, a profile that is informative in itself: most of a long-lived clinical library is display and plumbing rather than novel analysis, which is why the non-destructive wrapping strategy can deliver AI readiness without touching the (small) analytically distinctive surface.
+
+\subsubsection{Parity Validation Results}\label{sec:parity-validation-results}\label{coexistence-mode-parity}
+
+Parity was measured on two tracks, with zero modifications to legacy SAS source. On the real-data track (14 report types from PROT008-SR1, each backed by a long-standing legacy macro that has produced regulatory submission output), 11 of 14 report types cleared the 80\% cell-level parity threshold against legacy output (mean across all 14 report types 82.7\%; best 99.2\%, AE summary; 6 reports above 90\%). The three sub-threshold reports (AE analysis 65.2\%, ECG summary 60.4\%, lab shift 44.9\%) differ from legacy output mainly in table-layout geometry: the legacy macros pivot treatments into rows rather than columns. After label-aligned matching that excludes these structural gaps, their effective parity was 84.2\%, 68.9\% and 98.1\%, and treatment-effect direction, magnitude and significance were unchanged in all three; the residual value differences (confidence-interval bounds around identical point estimates, counts differing by at most one and means by less than 1.0) remain on the remediation roadmap. On the public track, 5 CDISCPilot01 report types reproduced their frozen reference outputs on all 4,764 cells, a reproducibility (self-parity) benchmark rather than independent validation. Full end-to-end parity was established for 19 of the 365 bridge-map entries, a purposive sample covering the major TFL archetypes; the remaining 346 entries were validated at the mapping and unit tiers (Gates A--D). Two boundaries of the 80\% threshold must be stated plainly. First, the threshold was an \emph{engineering decision rule} for this proof-of-concept, not a regulatory standard---regulatory submissions generally require \emph{exact} parity or a documented, adjudicated discrepancy list, and one cell in five differing would not, by itself, support a swap of validated output; readers should interpret 80\% as ``substantially converged, pending reconciliation,'' not ``validated equivalence.'' Second, the twelve divergence categories were identified and fixed on the same report types on which parity was then measured, so the parity figures are in-sample for the fix taxonomy and an estimate on fresh report types would likely start lower.
+
+A reusable taxonomy of twelve recurring divergence categories was identified and resolved at the framework layer via fix-once/apply-many, which moved parity from initial single-digit values to the 80\%+ band: on the real-data track, 72 framework-level fixes across six development phases raised the count of report types at or above 80\% from 8 of 14 to 11 of 14. Figure~\hyperref[fig:parity-excerpt]{3.7} shows what those divergences actually look like.
+
+\begin{figure}[htbp]
+\begin{Verbatim}[fontsize=\normalsize,baselinestretch=1.552]
+Residual cell diffs, legacy vs modernized (as logged):
+  "0/10 (0.0)"        vs  "0 /10 (0.0)"        <- spacing in label text
+  "AST and ALT"       vs  "AST or ALT"         <- label wording
+  "9.4 (-16.6, 37.0)" vs  "9.4 (-17.3, 36.2)"  <- a real value delta
+
+Root-cause ledger row (lab-shift report REAL-LAB-PDLC):
+  raw parity 44.9% | 570 structural diffs | 9 value diffs
+  effective parity 98.1% | root cause: presentation geometry
+\end{Verbatim}
+\caption{What a parity comparison looks like up close (excerpted from the published Frontiers article's Section~4.1.4 and Table~7). Most logged divergences are formatting artifacts---spacing or wording in label text---which the twelve-category taxonomy routes to fix-once framework patches; a small residue (bottom row: 9 value diffs against 570 structural ones) carries the genuine numeric differences that a human reviewer must adjudicate. This is why the chapter reports parity with its divergence taxonomy attached rather than as a bare percentage.}\label{fig:n3.7}\label{fig:parity-excerpt}
+\end{figure}
+
+\subsubsection{Consolidation Outcomes (Optional)}\label{sec:consolidation-outcomes-optional}
+
+Where consolidation was elected, the 558 legacy components were replaced by a modern core of 158 SAS files (72\% reduction) with 28,340 lines of SAS code (92\% LOC reduction), configured through 147 YAML files covering 39 report types; average file length fell from 932 to 179 lines. Counted by functional category, the core holds about 80 macros: formatting/display fully absorbed into the IR and render layer, statistical compute 120 to 21, data preparation 60 to 35, utility about 100 to 9, and orchestration about 48 to 12 (the remaining coordination moved to the Python orchestrator); this category count is a different unit from the file count and the two should not be compared directly. Three mechanisms produce the reduction: consolidating variants (for example, frequency counts implemented in at least 12 legacy macros became one parameterized, YAML-configured macro), extracting formatting metadata into YAML and the IR, and eliminating dead and orphaned code. These figures are a measured upper bound for an organization that elects consolidation, not a precondition for AI readiness: under coexistence alone, the legacy component count is unchanged. Table~\hyperref[tab:legacy-metrics]{3.6} consolidates the legacy-library profile, the optional consolidation outcomes, and the AI-readiness demonstration into a single quantitative summary.
+
+\begin{table}[htbp]\centering\hutabfont
+\begin{tabular}[]{@{}
+  >{\raggedright\arraybackslash}p{(355.5pt - 2\tabcolsep) * \real{0.4608}}
+  >{\raggedright\arraybackslash}p{(355.5pt - 2\tabcolsep) * \real{0.5392}}@{}}
+
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Metric}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+\textbf{Value}
+\end{minipage} \\
+\midrule\noalign{}
+
+\multicolumn{2}{@{}>{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.8470} + 2\tabcolsep}@{}}{%
+\emph{Legacy library profile}} \\
+Callable macro components & 558 \\
+SAS source files & 400 \\
+Lines of code & 372,698 \\
+Development span & \(\approx\)15 years \\
+& \\
+Real-data report types clearing 80\% parity & 11/14 \\
+Mean parity, 14 real-data report types & 82.7\% (best 99.2\%) \\
+& \\
+Consolidated core: macros by category; SAS files & \(\approx\)80; 158 files (72\% reduction) \\
+Consolidated lines of code & 28,340 (92\% reduction) \\
+Average file length & 932 \(\rightarrow\) 179 lines \\
+& \\
+Table-summarization numeric accuracy & 100\% (74/74 cells) \\
+Anomaly-detection patterns & 5/5 (0 false positives) \\
+SAP requirements mapped to YAML & 5/5 \\
+& \\
+\bottomrule\noalign{}
+\end{tabular}\par\vspace{10pt}
+\caption{Quantitative summary of the legacy-modernization study: the case-study library profile, parity validation, optional consolidation outcomes, and the AI-readiness proof-of-concept. The three sub-threshold real-data reports are reported with their root causes (Section 3.4.2.2); consolidation figures are a measured upper bound for an organization that elects it; the AI-readiness figures come from one model, with a two-task controlled IR-versus-RTF comparison (Section 3.4.2.4).}\label{tab:n3.6}\label{tab:legacy-metrics}
+\end{table}
+
+
+\subsubsection{AI Readiness Demonstration}\label{sec:ai-readiness-demonstration}
+
+Three proof-of-concept tasks were run with Claude Opus 4.6 on CDISCPilot01 IR data produced through coexistence-mode bridge-map entries:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  \textbf{Table summarization}: 100\% numeric accuracy across 74 cells, with correct extraction of all cell types from the typed IR fields.
+\item
+  \textbf{Anomaly detection}: five of five expected patterns identified with zero false positives, including dose-response in application-site reactions and internal SOC-vs-PT consistency verification.
+\item
+  \textbf{Configuration generation}: all five Statistical Analysis Plan (SAP) requirements mapped to valid YAML parameters with correct CDISC variable names.
+\end{enumerate}
+
+The IR's cell\_type and cell\_value fields proved decisive, enabling arithmetic reasoning on raw numerics and semantic classification that removes the need for brittle RTF parsing. The evidentiary weight of this demonstration is deliberately narrow: it is a \emph{single-LLM} proof-of-concept (Claude Opus 4.6) on \emph{three tasks} with \emph{a controlled IR-versus-RTF comparison on two of them}---so it demonstrates that AI-assisted consumption of the IR is \emph{feasible}, not that the modernized pipeline is generally ``AI-ready'' in a validated sense. In the controlled comparison, the task, the model (temperature 0) and the prompt were held fixed and only the input representation varied: numeric-extraction recall on the demographics summary, scored against 55 pre-registered ground-truth values within ±0.05, was 90.9\% with the IR versus 49.1\% with the RTF-rendered text, and anomaly detection surfaced all five pre-registered clinical concepts with the IR versus four of five with RTF. This recall metric is stricter than the 74-cell exact-match rate above, so the two figures are not directly comparable. Establishing general AI readiness would still require a multi-task battery across more than one model.
+
+\subsection{Study 3: ADaM Validation Results}\label{sec:study-3-adam-validation-results}
+
+\emph{How to read this section.} The procedure underlying the three-run validation below was: (i) initialize the pipeline with the CDISCPilot01 SDTM domain files (DM, EX, DS, VS, QS, AE, SV) and the ADaM IG derivation rules; (ii) execute the 15-step ADSL derivation DAG end-to-end, recording per-step generation time, R code produced, and any retry events; (iii) write the resulting ADSL dataset to \texttt{.xpt}; (iv) score the output against the published CDISCPilot01 ADSL ground truth on three dimensions---structural compliance (49 expected variables present with correct name/type/label), population accuracy (254 ITT subjects with correct treatment-arm assignment), and value-level correctness (per-column comparison of every cell against ground truth, with floating-point tolerance \(\epsilon = 10^{- 6}\)); (v) repeat the end-to-end run three times with re-initialized state to assess cross-run reproducibility. The three runs were the unit of analysis; the figure reported as ``100\% structural compliance, 3/3 runs'' means the structural check passed on each of the three independent runs, not three checks on a single run.
+
+\subsubsection{Structural Compliance}\label{sec:structural-compliance}
+
+All three independent runs achieved 100\% structural compliance: 49/49 variables present with correct names, types, and labels conforming to ADaM naming conventions.
+
+\subsubsection{Population Accuracy}\label{sec:population-accuracy}
+
+Each run produced exactly 254 ITT records. Treatment arms matched the reference exactly---Placebo = 86, Xanomeline Low = 84, Xanomeline High = 84---with SAFFL = Y for 254 and ITTFL = Y for 254, and all 52 screen failures correctly excluded.
+
+\subsubsection{Value-Level Correctness}\label{sec:value-level-correctness}
+
+Demographics matched ground truth exactly: mean age Placebo = 75.21 (SD 8.59), Xanomeline Low = 75.67 (8.29), Xanomeline High = 74.38 (7.89). Female percentages, race distributions, treatment dates (non-null for all 254 subjects), disposition variables, treatment duration, and completion flags all matched reference values \emph{on the checks performed}. This wording must be read narrowly, and its contrast with Chapter~\hyperref[paper-one]{2} (Sec.~2.4.1.3) resolved explicitly rather than left apparent: the two studies evaluated \emph{different systems} on the same reference data---here a sequential 15-step execute--validate--retry pipeline, there the GxP-Agent DAG workers---and they ran \emph{different correctness batteries}. The GxP-Agent study performed a systematic column-exact comparison across all 49 ADSL variables and found 26/49 exactly correct (73.7\% mean column accuracy, with failures in completion flags and disposition reason); the present study checked aggregate demographic statistics, targeted flag and date fields, and run-to-run reproducibility, but did \emph{not} run the full 49-column exact-match battery, so its ``all matched'' claim covers the tested subset only. No value-level superiority of this pipeline over GxP-Agent is claimed or implied; establishing one would require the same column-exact battery on the same outputs, which remains outstanding.
+
+\subsubsection{Reproducibility}\label{sec:reproducibility}
+
+Cell-by-cell comparison of all 49 variables across 254 records confirmed exact agreement across the three runs. Generation time ranged from 605 to 769 seconds---roughly ten minutes per run. The manual-work comparison is an estimate, stated with its basis rather than presented as a measurement: as reasoned in Section~\hyperref[study-3-adam-validation-pipeline]{3.3.3}, industry Phase 3 programming benchmarks (12--24 FTE-months across 8--15 ADaM domains and 100--500 TLFs (Getz and Campo 2018; Getz 2014)), the 1.6--2.0\(\times\) effort multiplier and 20--40\% timeline extension of independent double programming (Yan et al. 2025), and the author's nine-plus years of professional statistical-programming experience including NDA submission leadership together support a figure of two to five working days of senior-programmer effort to author and QC a single protocol-specific ADSL. On that expert estimate, the pipeline compresses the drafting step from days to minutes; the review-and-sign step remains human. The validation side has the same asymmetry: the structural, population, and value-level batteries are deterministic code that re-runs on every generation at zero marginal cost, while the corresponding human QC regime---independent double programming---multiplies the underlying programming effort by 1.6--2.0\(\times\) (Yan et al. 2025). In a real submission project the honest accounting is therefore not ``seconds versus days'' but ``minutes of compute plus hours of expert review'' against ``days of programming plus further days of independent double programming,'' with the accountable human reviewer present in both arms.
+
+\subsubsection{Failure Mode Analysis}\label{sec:failure-mode-analysis}
+
+A secondary LLM evaluation (GPT-4.1) characterized three distinct failure types across the 15 steps, each with an identifiable mechanism. \textbf{Function hallucination} (2/15 steps) arose when the generator invoked nonexistent R functions---typically reaching for plausible-sounding but unreal admiral helpers. \textbf{Variable-name drift} (1/15 steps) occurred when a derived variable was named inconsistently between its definition and a later reference, breaking the downstream lookup. \textbf{Cascade failures} (3/15 steps) propagated from an upstream error---one bad derivation feeding malformed input into dependent steps. All three fall within the detection envelope of standard QC procedures, and targeted domain constraints (for example, ``use \texttt{as.Date()}, not admiral date functions'') eliminated specific hallucination patterns. Table~\hyperref[tab:adam-validation]{3.7} summarizes the validation outcomes across the three dimensions, reproducibility, and the failure-mode taxonomy.
+
+\begin{table}[htbp]\centering\hutabfont
+\begin{tabular}[]{@{}
+  >{\raggedright\arraybackslash}p{(364.9pt - 2\tabcolsep) * \real{0.6941}}
+  >{\raggedleft\arraybackslash}p{(364.9pt - 2\tabcolsep) * \real{0.3059}}@{}}
+
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Validation outcome}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+\textbf{Result}
+\end{minipage} \\
+\midrule\noalign{}
+
+Structural compliance (variables present, typed) & 49/49 (100\%), 3/3 runs \\
+ITT population per run & 254 records \\
+Treatment arms (Placebo / Xan Low / Xan High) & 86 / 84 / 84 \\
+Mean age, Placebo arm & 75.21 (SD 8.59) \\
+Cross-run reproducibility (49 vars \(\times\) 254 recs) & Exact agreement \\
+Generation time per run & 605--769 s \\
+& \\
+Function hallucination & 2/15 steps \\
+Variable-name drift & 1/15 steps \\
+Cascade failures & 3/15 steps \\
+& \\
+\bottomrule\noalign{}
+\end{tabular}\par\vspace{10pt}
+\caption{ADaM validation pipeline outcomes across three independent runs. Structural compliance and population accuracy were exact in every run; the failure-mode taxonomy characterizes the residual step-level errors, all of which fall within the detection envelope of standard QC.}\label{tab:n3.7}\label{tab:adam-validation}
+\end{table}
+
+
+\section{Discussion}\label{sec:discussion-1}\label{p2-discussion}
+
+Before discussing the three studies individually, it is worth situating the paper's contributions against the prior literature. The work reported here is not the first to apply graph-based representations to clinical-data quality: SHACL- and SPARQL-based validation of RDF-converted CDISC data has been explored in the semantic-web and pharmaceutical-informatics literature (W3C 2017; RDFLib 2024), and the broader use of knowledge graphs to ground LLM outputs is an active research area (Pan et al. 2024; Edge et al. 2024). The contribution of Study~1 (CAVE-Onc) is not the use of SHACL per se but its two-layer separation of declarative pattern constraints from agentic decision-matrix reasoning, which is what allows the framework to express the RECIST Table~7 class of multi-step clinical judgments that purely declarative validators cannot. Likewise, the legacy-modernization pattern in Study~2 draws on well-established software-engineering antecedents (Strangler Fig, Facade, Anti-Corruption Layer); the contribution is the demonstration that these patterns can be combined with a typed Intermediate Representation and automated cell-level parity validation with a reusable divergence taxonomy to deliver AI readiness as a Day-0 capability without source-level modernization, which has not been previously documented in the clinical-programming modernization literature (Yan et al. 2025). Study~3's ADaM pipeline is, by contrast, a relatively straightforward application of the Process-DAG architecture from Chapter~\hyperref[paper-one]{2} to the same CDISCPilot01 ADSL task under an independent implementation; its contribution is the empirical demonstration that the architecture transfers across independently built pipelines and that the resulting datasets meet structural and value-level regulatory bars. Across all three studies, the novelty claim is therefore architectural and integrative rather than foundational, and we frame it as such.
+
+\subsection{Compliance Infrastructure as the Enabler; or, Why Validation Should Live Inside Generation}\label{sec:compliance-infrastructure-as-the-enabler-or-why-validation-should-live-inside-generation}
+
+Each study lands on the same lesson from a different angle: what gates safe AI use in GxP work is the surrounding infrastructure, not the model. CAVE-Onc shows that graph-based validation detects contradictions imperative validators structurally cannot express (Study~1). The legacy modernization framework shows that AI readiness need not wait for---or pay for---a rewrite of validated source (Study~2). The ADaM study shows that AI-generated datasets can meet regulatory quality bars when embedded in the right validation workflow (Study~3). The contribution is the connective tissue between models and a regulated production environment.
+
+The deployment implication follows directly. CAVE-Onc and CORE operate on near-disjoint rule classes (Jaccard = 0.004), which means graph-based validation augments rather than replaces the incumbent tools; the practical recipe is to run both, with CORE enforcing structural conformance and CAVE-Onc targeting cross-domain semantic contradictions. The evidence for that targeting is now threefold: the constructed-corpus result (20/20, with the decisive margin on the ten non-CORE archetypes both industry engines missed entirely) establishes that the framework can express the targeted classes; the held-out evaluation (3/5 with a frozen shape library) shows where that expressiveness generalizes and where it fails; and the real-data study on two Project Data Sphere trials (0.06--0.09 flags per subject on unmutated data; 88.9\%--90.9\% mutation-transfer recall) shows the shapes behave sensibly on independent, unmutated oncology data. The boundary between declarative SHACL shapes (pattern constraints) and agentic reasoning (decision-matrix logic such as RECIST Table~7) gives a principled separation of concerns and maps directly onto the two-layer architecture of Section~\hyperref[study-1-cave-onc-architecture]{3.3.1}.
+
+\subsection{Non-Destructive Modernization and Validation of AI-Generated Outputs}\label{sec:non-destructive-modernization-and-validation-of-ai-generated-outputs}
+
+The legacy framework's load-bearing insight is that AI readiness and source-level modernization are separable. The metadata layer---bridge map, IR, orchestrator---wraps the legacy library without touching it, exposing structured JSON that LLMs can consume. That shifts the adoption-risk profile: AI readiness becomes a Day-0 deliverable rather than the far end of a multi-year rewrite, and it preserves the regulatory standing of libraries already exercised against hundreds of studies and shaped by regulatory feedback. The honest counterweight is the three real-data reports below the 80\% gate (raw parity 44.9--65.2\%): non-destructive wrapping does not guarantee cell-level equivalence where the legacy table geometry differs, and two of those reports still carry small value differences that a reviewer must adjudicate. A second, equally important caveat is that the case-study library is a single \(n = 1\) sample: 558 components built over \(\approx\)15 years at one organization, with its own naming conventions, macro-variable idioms, and rendering quirks. The six-type taxonomy, the parity figures, and the divergence categories should therefore be read as \emph{one} data point against which future second-library evaluations can be compared, not as a population estimate. We have prioritized transparency about this scope---the per-report parity counts (Section~\hyperref[coexistence-mode-parity]{3.4.2.2}), the twelve divergence categories, and the limitations entry on single-library scope---so that any second-organization evaluation has an explicit baseline to differ from rather than an implicit one to silently fail against.
+
+The ADaM study supplies the complementary evidence on the output side. AI-assisted clinical programming can produce regulatory-grade datasets: 100\% structural compliance and exact population counts across three independent runs set a baseline, and each named failure mode---function hallucination, variable-name drift, cascade propagation---falls within the reach of standard QC. That supports a human-in-the-loop workflow in which AI drafts the initial dataset and a biostatistician reviews it, rather than any claim of unsupervised generation.
+
+\subsection{Integrated Compliance Stack}\label{sec:integrated-compliance-stack}
+
+Read together, the three studies form a layered compliance stack:
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(396.77pt - 4\tabcolsep) * \real{0.2378}}
+  >{\raggedright\arraybackslash}p{(396.77pt - 4\tabcolsep) * \real{0.2544}}
+  >{\raggedright\arraybackslash}p{(396.77pt - 4\tabcolsep) * \real{0.5078}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Layer
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Study
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Function
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Semantic Validation & CAVE-Onc & Cross-domain contradiction detection \\
+System Integration & Legacy Modernization & AI-ready access to validated logic \\
+Output Verification & ADaM Validation & Regulatory-grade dataset quality assurance \\
+\end{longtable}
+}
+
+The three studies are \emph{proposed} as a layered compliance stack---semantic validation (CAVE-Onc), system integration (legacy modernization), and output verification (ADaM validation)---and the dissertation does not claim more than that proposal: the three components were developed and evaluated separately and were never executed together as one pipeline on a single corpus, CAVE-Onc does not validate the ADaM pipeline's outputs, and the ADaM pipeline does not run inside the modernized legacy stack. What the evidence supports is that each layer is individually feasible; end-to-end coverage remains an integration hypothesis, not a demonstrated property.
+
+\subsection{Ethical Note}\label{sec:ethical-note-1}
+
+Two pieces of phrasing in this chapter carry ethical weight and warrant explicit clarification. \textbf{First}, where the text refers to ``AI-generated clinical datasets'' (for instance in the Output Verification paragraph), the intended meaning is \emph{datasets whose derivation code was produced or assisted by an LLM and then executed against validated source data}, not datasets whose values were fabricated by a model. The distinction is critical in this domain: an AI-fabricated dataset presented as a regulatory artifact would constitute research misconduct, and the systems reported here neither perform nor license such use. The validation frameworks in this paper exist precisely to ensure that any AI-assisted derivation remains measurable against an external reference standard before it can be called production-ready. \textbf{Second}, the headline accuracy figures (100\% structural compliance, 100\% numeric accuracy on LLM tasks, 92\% SAS line-of-code reduction) measure correctness on a small set of reference tasks and do not, on their own, justify deployment. Efficiency and impact are ethical considerations in this setting, not merely engineering metrics: a modernization framework that moves work from programmers to reviewers without reducing total cognitive load has not produced an unambiguous benefit, and a non-destructive wrapping strategy that preserves the regulatory standing of one library does not guarantee that the same pattern transfers to organizations with weaker baseline validation practices. The frameworks are intended for a qualified, human-supervised pipeline and should be qualified under Installation, Operational, and Performance Qualification (IQ/OQ/PQ) before any GxP use; the broader accountability, bias, and dual-use considerations that cut across all three papers are consolidated in Section~\hyperref[ethics]{5.4}.
+
+\subsection{Limitations}\label{sec:limitations-1}
+
+We order these by severity, most consequential first.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  \textbf{No formal qualification.} None of the three systems has undergone the IQ/OQ/PQ validation required for production GxP deployment; every result here is a design enabler, not a 21 CFR Part 11 certification. \emph{Why present:} formal qualification requires an organizational sponsor and a production deployment context, which a dissertation prototype does not have. \emph{Remediation:} a pilot qualification with a sponsor or CRO quality unit, scoped under the GAMP~5 risk categories described in Chapter~\hyperref[discussion]{5}. \emph{Threat scope:} bounds deployment claims only; the capability results stand as design enablers.
+\item
+  \textbf{Single benchmark and single library.} The ADaM pipeline was validated only on CDISCPilot01, and the modernization framework only on one organization's library; production trials (protocol amendments, ambiguous specifications) and multi-site libraries remain untested. \emph{Why present:} CDISCPilot01 is the only public submission with full ground truth, and only one organization's library was accessible under confidentiality. \emph{Remediation:} a second-organization library evaluation using the released taxonomy and parity harness as the explicit baseline to differ from. \emph{Threat scope:} bounds generalization; the single-library findings are reported as one data point, not a population estimate.
+\item
+  \textbf{CAVE-Onc scope and design knowledge.} Evaluation was confined to RECIST 1.1 oncology domains, leaving iRECIST, Lugano, and RANO criteria unaddressed. The 20 constructed archetypes were authored with knowledge of the injected mutation patterns, so the 20/20 result is construction validation of expressiveness rather than a detection estimate; the held-out evaluation (3/5 with a frozen shape library, with H02 and H05 genuinely missed) and the real-data transfer study bound that claim. Layer~2's detection contribution rests on a single archetype (A19) and a single trace type, and the Synta SDTM mapping satisfies the SLD invariant on only 93\% of visits (55 systematic lymph-node short-axis exceptions), a limitation the real-data results inherit. \emph{Why present:} RECIST 1.1 supplies a published decision matrix suitable for a first evaluation, and archetype authorship by the investigator was unavoidable at this stage of the field. \emph{Remediation:} extension to iRECIST, Lugano, and RANO with independently authored held-out archetypes and a larger held-out set---named in this chapter as the highest-priority future work for the system. \emph{Threat scope:} the 20/20 figure is an expressiveness result, not a detection estimate; the held-out (3/5) and real-data transfer results carry the generalization weight, and those stand.
+\item
+  \textbf{Incomplete parity coverage.} Full end-to-end parity has been established for 19 of the 365 bridge-map entries (a purposive sample covering the major TFL archetypes, measured on 14 real-data and 5 public-benchmark report types); the remaining 346 entries were validated at the mapping and unit tiers only. \emph{Why present:} the 365-entry bridge map is being exercised incrementally under the fix-once taxonomy. \emph{Remediation:} complete the map, then re-measure parity on fresh report types not used during taxonomy development. \emph{Threat scope:} the parity figures are in-sample and therefore optimistic bounds; the three sub-threshold reports are disclosed with their root causes, and no validated-equivalence claim is made.
+\item
+  \textbf{Narrow AI-demonstration scope.} Only one LLM was tested for IR interaction, with no adversarial testing; the controlled IR-versus-RTF comparison covers two tasks. \emph{Why present:} a single-LLM proof of concept was sufficient for the feasibility question posed. \emph{Remediation:} a multi-task IR-versus-RTF benchmark across multiple models. \emph{Threat scope:} the AI-readiness claim is feasibility only, and the text says so wherever the demonstration is cited.
+\item
+  \textbf{Small expert panel.} CAVE-Onc expert review used \(n = 3\) reviewers; a larger panel would tighten the agreement estimates. \emph{Why present:} recruiting oncology-CDISC experts with \(\geq 10\) years of experience is slow; three was the feasible panel. \emph{Remediation:} a larger panel, ideally including a regulatory reviewer. \emph{Threat scope:} the agreement estimate is wide, but the direction---zero archetypes rated invalid---is consistent across all three raters.
+\end{enumerate}
+
+\section{Conclusion}\label{sec:conclusion-1}
+
+This paper set out to locate the real constraint on deploying AI in regulated clinical reporting, and across three studies it sat in the same place: the compliance infrastructure around the model. CAVE-Onc detected 100\% of clinician-reviewed cross-domain contradictions (20/20; 95\% CI 83.2\%--100.0\%)---a construction-validation result---including all ten non-CORE archetypes that neither the CORE engine nor the Pinnacle 21 engine detected (0/10 each; a construction-validation contrast expected by design), with generalization bounded by the held-out (3/5; 95\% CI 14.7--94.7\%) and real-data transfer (88.9\%--90.9\% recall) studies, while staying complementary to CORE on clean data (Jaccard = 0.004). The legacy modernization framework delivered AI readiness as a Day-0 capability through non-destructive metadata wrapping, clearing the 80\% cell-level parity gate on 11 of 14 real-data report types (mean 82.7\%) without altering validated SAS source. The ADaM pipeline reached 100\% structural compliance against FDA reference data across three independent runs, with all observed failure modes falling inside standard QC detection. Subject to formal qualification, these frameworks supply the validation infrastructure that safe, AI-augmented clinical reporting will require in GxP-regulated environments. The evolution of this work from its original fine-tuning proposal is recorded in Chapter~\hyperref[introduction]{1} and Appendix~C.

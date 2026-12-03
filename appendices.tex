@@ -1,0 +1,41 @@
+% Appendices to: Advancing Statistical Programming Automation in Clinical
+% Trials Through Graph-Constrained AI -- Jaime Yan -- appendices volume
+% Build: see BUILD.md   (tectonic appendices.tex)
+\documentclass[12pt,letterpaper,oneside]{book}
+\usepackage{hudiss}
+\hypersetup{
+  pdftitle={Appendices to Advancing Statistical Programming Automation in Clinical Trials Through Graph-Constrained AI},
+  pdfauthor={Jaime Yan}}
+
+\begin{document}
+\frontmatter
+\raggedbottom                  % front-matter pages are set ragged, as in the submitted PDF
+\pagestyle{plain}
+\input{appendices/titlepage}
+\setcounter{page}{2}
+\pagestyle{fancy}
+\hupagehead
+\clearpage\thispagestyle{plain}\begin{spacing}{1.25}\tableofcontents\end{spacing}
+\input{appendices/abbreviations}
+
+\mainmatter
+\flushbottom                   % body pages are set flush
+\appendix
+\pagestyle{fancy}
+\thispagestyle{plain}
+\vspace*{\fill}
+\begin{center}
+APPENDICES
+\end{center}
+\vspace*{\fill}
+\addtocontents{toc}{\protect\contentsline{chapter}{Appendices}{}{}}
+
+\input{appendices/appA_peer-review-record-for-the-published-pap}
+\input{appendices/appB_publication-portfolio-and-submission-sta}
+\input{appendices/appC_scope-evolution-mapping}
+\input{appendices/appD_github-repository-links}
+\input{appendices/appE_supplementary-materials-index}
+\input{appendices/appF_per-paper-abstracts}
+\input{appendices/appG_literature-review-appendix-a-scoping-rev}
+\input{appendices/references}
+\end{document}

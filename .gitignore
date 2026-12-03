@@ -1,0 +1,5 @@
+build/
+parity/
+_paritytmp_*
+__pycache__/
+.DS_Store

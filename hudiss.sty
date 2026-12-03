@@ -1,0 +1,156 @@
+% hudiss.sty -- layout for the Harrisburg University Ph.D. dissertation
+% (converted from the Word files; the page layout follows the submitted PDF, see BUILD.md).
+% Compiles with XeLaTeX / Tectonic (tested) and is written to also work with
+% pdfLaTeX (MiKTeX / TeX Live).
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{hudiss}[2026/12/03 HU dissertation layout]
+
+% ---- fonts and input encoding ------------------------------------------------
+\RequirePackage{iftex}
+\ifPDFTeX
+  \RequirePackage[T1]{fontenc}
+  \RequirePackage[utf8]{inputenc}
+  \RequirePackage{lmodern}
+  \RequirePackage{textcomp}
+\else
+  \RequirePackage{fontspec}          % default family: Latin Modern
+\fi
+\RequirePackage{amsmath,amssymb}
+\RequirePackage{newunicodechar}
+% Characters the text uses outside math mode
+\newunicodechar{κ}{\ensuremath{\kappa}}
+\newunicodechar{ρ}{\ensuremath{\rho}}
+\newunicodechar{−}{\ensuremath{-}}
+\newunicodechar{±}{\ensuremath{\pm}}
+\newunicodechar{✓}{\ensuremath{\checkmark}}
+
+% ---- page layout: text block 468 x 640 pt, top edge 102.8 pt, page number 33 pt below it (measured on the submitted PDF)
+\RequirePackage[letterpaper,left=72pt,right=72pt,top=102.8pt,textheight=640pt,
+                headheight=42pt,headsep=16.1pt,footskip=37.2pt]{geometry}   % page-number baseline at 775.9 pt
+\RequirePackage{setspace}
+\RequirePackage{etoolbox}
+\RequirePackage{graphicx}
+\RequirePackage{calc}
+\RequirePackage{longtable,booktabs,array}
+\RequirePackage{caption}
+\RequirePackage{fancyvrb}
+\RequirePackage{fancyhdr}
+\RequirePackage{titlesec}
+\RequirePackage{tocloft}
+\RequirePackage{xurl}
+\RequirePackage{needspace}
+\RequirePackage[hidelinks]{hyperref}
+\urlstyle{same}
+\doublespacing                      % 12 pt on a 24 pt baseline
+\flushbottom
+\setlength{\parskip}{0pt plus 2pt}  % stretchable, as in the submitted PDF (pages are set flush)
+\setlength{\parindent}{17.6pt}      % 0.245 in, as in the submitted PDF
+
+% running head: chapter title in the normal size, right; rule; page number centred in the foot
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[R]{\parbox[b]{\textwidth}{\singlespacing\raggedleft\normalsize\leftmark}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\chaptermark}[1]{\markboth{#1}{}}
+\renewcommand{\sectionmark}[1]{}
+
+% ---- headings ---------------------------------------------------------------------
+% Four levels are numbered (the Word file numbers them and the approved text cites
+% "Section 2.4.1.6"); vertical spacing follows the submitted PDF.
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}             % the contents list shows three levels, as in the submitted PDF
+\newcommand{\hu@numword}[1]{\ifcase#1\or One\or Two\or Three\or Four\or Five\or
+  Six\or Seven\or Eight\or Nine\else\number#1\fi}
+\newcommand{\hu@chapnum}{\hu@numword{\value{chapter}}}
+\titleformat{\chapter}[display]{\normalfont\huge\bfseries\raggedright}
+  {\@chapapp\ \hu@chapnum}{9.6pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{41pt}{23.5pt}
+\titleformat{\section}{\normalfont\Large\bfseries\raggedright}{\thesection}{1.12em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries\raggedright}{\thesubsection}{1.12em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries\raggedright}{\thesubsubsection}{1.12em}{}
+\titlespacing*{\section}{0pt}{20pt plus 4pt minus 2pt}{11.9pt plus 2pt}
+\titlespacing*{\subsection}{0pt}{16.8pt plus 6pt minus 2pt}{7.8pt plus 1.5pt}
+\titlespacing*{\subsubsection}{0pt}{21.5pt plus 4pt minus 2pt}{7.4pt plus 1.5pt}
+\apptocmd{\appendix}{\renewcommand{\hu@chapnum}{\thechapter}}{}{}
+
+% ---- lists of contents, figures and tables (as in the submitted PDF) -------------
+% contents: entries typeset inside \begin{spacing}{1.25} (18 pt baseline in the submitted PDF),
+% bold chapter entries on the 24 pt baseline with 9 pt before;
+% figures/tables: double-spaced entries carrying the full caption; running heads CONTENTS,
+% LIST OF FIGURES, LIST OF TABLES on continuation pages (book-class defaults).
+\renewcommand{\cftchapfont}{\bfseries\setstretch{1.655}}   % chapter entries keep the 24 pt baseline
+\renewcommand{\cftchappagefont}{\bfseries}
+\renewcommand{\cfttoctitlefont}{\normalfont\huge\bfseries}
+\renewcommand{\cftloftitlefont}{\normalfont\huge\bfseries}
+\renewcommand{\cftlottitlefont}{\normalfont\huge\bfseries}
+\renewcommand{\cftmarktoc}{\markboth{\MakeUppercase{\contentsname}}{\MakeUppercase{\contentsname}}}
+\renewcommand{\cftmarklof}{\markboth{\MakeUppercase{\listfigurename}}{\MakeUppercase{\listfigurename}}}
+\renewcommand{\cftmarklot}{\markboth{\MakeUppercase{\listtablename}}{\MakeUppercase{\listtablename}}}
+\setlength{\cftbeforechapskip}{9pt}
+\renewcommand{\cftchapdotsep}{\cftdotsep}      % chapter entries carry dot leaders too
+\setlength{\cftchapnumwidth}{18pt}
+\setlength{\cftsecindent}{18pt}
+\setlength{\cftsubsecindent}{43.2pt}
+\setlength{\cftfigindent}{17.6pt}
+\setlength{\cfttabindent}{17.6pt}
+\setlength{\cftfignumwidth}{26.9pt}
+\setlength{\cfttabnumwidth}{26.9pt}
+\setlength{\cftbeforefigskip}{19.2pt}
+\setlength{\cftbeforetabskip}{9.2pt}
+\setlength{\cftbeforetoctitleskip}{55pt}
+\setlength{\cftbeforeloftitleskip}{51.6pt}
+\setlength{\cftbeforelottitleskip}{51.6pt}
+\setlength{\cftaftertoctitleskip}{40pt}
+\setlength{\cftafterloftitleskip}{38.3pt}
+\setlength{\cftafterlottitleskip}{80.3pt}   % the submitted PDF leaves more room under the List of Tables title
+% the word "Page" above the contents entries
+\newcommand{\hupagehead}{\addtocontents{toc}{\protect\vspace*{4.4pt}%
+  \protect\noindent\protect\hfill\normalfont Page\protect\par\protect\vspace*{-0.3pt}}}
+% vertical space above the unnumbered chapter titles "References" / "List of Abbreviations"
+\newcommand{\huchapstarskip}{\vspace*{41.6pt}}
+
+% ---- floats, tables, captions -----------------------------------------------------
+% captions: normal size on a single baseline, bold label without separator, indented 21.6 pt
+\captionsetup{font={normalsize,stretch=1.0},labelfont=bf,labelsep=space,
+  justification=justified,singlelinecheck=false,margin=21.6pt}
+\setlength{\LTcapwidth}{424.8pt}
+\renewcommand{\arraystretch}{1}
+\newcommand{\hutabfont}{\small}          % tables: small type on the document line spacing
+\AtBeginEnvironment{longtable}{\Needspace{9\baselineskip}\hutabfont}
+\AtBeginEnvironment{tabular}{\singlespacing}
+\AtBeginEnvironment{figure}{\singlespacing}
+\setlength{\intextsep}{32pt plus 4pt minus 2pt}        % text above and below a table placed here
+\setlength{\textfloatsep}{32pt plus 4pt minus 2pt}    % text below a float at the top of a page
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{4}
+
+% ---- helpers used by the converted text (pandoc conventions) ----------------------
+\providecommand{\tightlist}{\setlength{\itemsep}{1.5pt plus 1.5pt}\setlength{\parskip}{0pt plus 1pt}}
+\newcounter{none}                       % unnumbered longtables: \def\LTcaptype{none}
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+\setlength{\emergencystretch}{8em}
+% let long code identifiers break after an underscore (no hyphen is added)
+\let\hu@underscore\_
+\renewcommand{\_}{\hu@underscore\allowbreak}
+
+% reference list: hanging indent of 17.6 pt on the document line spacing, no extra space
+\newenvironment{hangrefs}{\begingroup
+  \setlength{\parindent}{-17.6pt}\setlength{\leftskip}{17.6pt}\setlength{\parskip}{0pt}}
+  {\par\endgroup}
+
+% ---- front-matter helpers -----------------------------------------------------------
+% Unnumbered front-matter titles; \\fmheading[before-skip]{TITLE} (default 41.5 pt below the
+% top of the text block, as in the submitted PDF), followed by \\vspace{after-skip}
+\newcommand{\fmheading}[2][41.5pt]{\vspace*{#1}{\centering\textbf{#2}\par}}
+% signature block: 259.2 pt rule, the name line 14.5 pt below it (rule top 6.2 pt above the name),
+% 27.3 pt between consecutive blocks;
+% optional argument = indent from the left margin (default: flush right)
+\newcommand{\sigblock}[2][0pt]{\par\vspace{27.3pt}\noindent
+  \ifdim\dimexpr#1\relax=0pt \hfill\else\hspace*{#1}\fi\begin{minipage}[t]{259.2pt}%
+  \singlespacing\raggedright\rule{\linewidth}{0.4pt}\par\nointerlineskip\vspace{7.3pt}#2\end{minipage}\par}
+\endinput

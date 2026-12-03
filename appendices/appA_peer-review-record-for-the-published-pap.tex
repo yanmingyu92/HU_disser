@@ -1,0 +1,392 @@
+\chapter{Peer Review Record for the Published Papers}\label{sec:a-peer-review-record-for-the-published-papers}
+
+Both peer-reviewed papers that underlie this dissertation went through full external peer review before acceptance. This appendix documents the reviewers' comments and the author's point-by-point responses, so that the committee can inspect the external review record alongside the dissertation text; the tracked-changes manuscripts that accompanied the revised submissions are omitted, and only comments and response letters are included. For CAVE-Onc, the comments and letters are reproduced from the peer-review history that PLOS ONE publishes with the article; for ClinAgent, whose journal does not publish review correspondence, the reviewer points are summarized by the author and the responses are reproduced as written. The two records are: \emph{ClinAgent: AI-Assisted Methodology for Clinical Trial Data Processing and Statistical Programming} (Biology Methods \& Protocols; manuscript BMP-2026-035; Major Revision; published 2026, doi:10.1093/biomethods/bpag032), reported in Section~\hyperref[appendix-peer-review-clinagent]{A.1}, and \emph{CAVE-Onc: Graph-constrained agentic validation for cross-domain contradictions in CDISC oncology submissions} (PLOS ONE; manuscript PONE-D-26-23449; revised and accepted; published 2026, doi:10.1371/journal.pone.0350376), reported in Section~\hyperref[appendix-peer-review-caveonc]{A.2}. Where PDF text extraction introduced character-level artifacts, the affected spot is marked {[}extraction artifact{]} rather than silently corrected.
+
+\section{ClinAgent (Biology Methods and Protocols, BMP-2026-035)}\label{sec:a.1-clinagent-biology-methods-and-protocols-bmp-2026-035}\label{appendix-peer-review-clinagent}
+
+\subsection{Editorial Decision and Record Sources}\label{sec:a.1.1-editorial-decision-and-record-sources}
+
+Manuscript: \emph{ClinAgent: AI-Assisted Methodology for Clinical Trial Data Processing and Statistical Programming}; author: Jaime Yan (Harrisburg University of Science and Technology); journal: Biology Methods \& Protocols (Oxford University Press); manuscript ID: BMP-2026-035 (Revision 1); editorial decision: Major Revision; reviewers: 2 (Reviewer 1 raised 10 points; Reviewer 2 raised 5 points). The paper was subsequently accepted and published (2026), doi:10.1093/biomethods/bpag032.
+
+The journal system did not provide a stand-alone decision letter or original-comments PDF. The reviewer points below are therefore summarized by the author from the Response to Reviewers file, in which each comment is quoted before its response; the responses themselves are reproduced as written.
+
+The author's response letter (first revision; submission date of revision May 22, 2026) opens:
+
+\begin{quote}
+Dear Prof.~Stasiak,
+
+Thank you for the editorial decision and for the constructive and detailed comments from both reviewers on BMP-2026-035. The reviewers' recommendations have substantially improved the framing, transparency, and calibration of the claims in this manuscript. Every comment has been addressed with concrete changes to the manuscript; the response below is point-by-point and indicates the section(s) where each change appears. A highlighted/track-changes copy of the revised manuscript will be provided alongside the clean PDF at revision upload, per the journal's instructions.
+\end{quote}
+
+\subsection{Reviewer 1: Comments and Point-by-Point Responses}\label{sec:a.1.2-reviewer-1-comments-and-point-by-point-responses}
+
+Reviewer 1's overall assessment was positive: in the reviewer's view the manuscript was generally well organized, with a clear description of the proposed architecture, skill library, and validation strategy. The ten specific comments and the author's responses follow.
+
+\textbf{Reviewer 1, Point 1.}
+
+\begin{quote}
+Soften overstated wording, for example the claims made by the terms "production-ready", "regulatory readiness" and "submission-grade outputs".
+\end{quote}
+
+\textbf{Response.} Agreed. These terms have been systematically softened throughout the manuscript. "Production-ready skills" is now "validated skills" (Abstract; §1.4 Contribution 2). "Submission-grade outputs" is now "regulatory-style outputs" in §1.3 and §2.3. "Ensures regulatory readiness" in the Layer 5 description (§2.3) now reads "provides infrastructure features aligned with regulatory requirements". §4.3.2 (now labelled \texttt{sec:regulatory\_caveat}) has been rewritten to state explicitly that the manuscript makes no claim of 21 CFR Part 11 or EU Annex 11 compliance and that ClinAgent has not undergone formal computer-system validation. These are design enablers, not a certification, and the determination of compliance is the responsibility of each adopting organisation.
+
+\textbf{Reviewer 1, Point 2.}
+
+\begin{quote}
+Present the study explicitly as a proof-of-concept evaluation rather than as broadly generalizable.
+\end{quote}
+
+\textbf{Response.} Agreed. The Abstract now opens its empirical paragraph with "In this single-study proof-of-concept evaluation". §3.1 (Validation Study Overview) now contains a bold-faced sentence stating that the work is a single-study proof-of-concept validation on one Phase 2 cardiovascular study and that broader generalisability requires multi-study replication. §4.5 (Limitations, now labelled \texttt{sec:limitations}) has been rewritten to lead with the proof-of-concept framing, the single-annotator ground-truth limitation, and the software-only scope. The term "proof-of-concept" now appears in seven locations across the manuscript (Abstract, §1.4, §2.6, §3.1, §3.7, §4.1.3, §4.5) to reinforce this framing.
+
+\textbf{Reviewer 1, Point 3.}
+
+\begin{quote}
+The perfect (100\%) performance metrics rest on very few true events; the results should be interpreted more cautiously, with the wide confidence intervals given more prominence.
+\end{quote}
+
+\textbf{Response.} Agreed. The Abstract now avoids presenting a headline 100\% figure and instead states that log analysis identified one error and seven warnings without false positives, immediately adding that the corresponding confidence intervals are wide and results should be interpreted as upper-bound estimates pending broader replication. §3.9.2 has been rewritten to lead with the 100\% point estimates and then to surface the 95\% Wilson intervals --- {[}20.7\%, 100\%{]} for the single-error precision and {[}64.6\%, 100\%{]} for warning precision --- explicitly discouraging interpretation as evidence of production-scale generalisation. A dedicated "Caution on small-sample confidence intervals" paragraph now follows the confusion matrix. §4.1.2 ("Deterministic Components Excel") includes the same Wilson-interval caveat rather than presenting the point estimates alone.
+
+\textbf{Reviewer 1, Point 4.}
+
+\begin{quote}
+The distinction between deterministic tool performance and LLM-dependent performance matters and needs to be drawn more clearly.
+\end{quote}
+
+\textbf{Response.} Agreed. §3.1 now contains a dedicated paragraph defining the two evaluation modes --- (i) deterministic-tool validation and (ii) prompt-dependent specification generation --- and stating that the 100\% figures apply only to mode (i). The Abstract has been edited to identify prompt-based specification generation as "depend{[}ing{]} on the underlying language model" and to report its 72.1\% derivation accuracy separately from the deterministic precision metrics. Contribution 4 in §1.4 has been rewritten to state that the evaluation characterises ClinAgent tooling, not the reasoning quality of any specific language-model agent that invokes it.
+
+\textbf{Reviewer 1, Point 5.}
+
+\begin{quote}
+Specification-generation accuracy is modest overall and weak in some complex domains, ADBASE among them; the level of human review needed before such outputs could be used should be stated.
+\end{quote}
+
+\textbf{Response.} Agreed. A new "Implication for human review" paragraph has been added at the end of §3.7 (after the Specification Generation Accuracy table). It states explicitly that AI-generated ADaM specifications cannot be treated as ready-for-coding artefacts at the present accuracy and recommends concrete review levels: variable-by-variable review for any domain with \(>\)30\% derived variables, mandatory dual review for ADSL- and ADBASE-class domains, automated diff against any prior specification, and a sponsor-defined acceptance threshold. §4.1.3 has been re-worded from "useful starting points" to "useful drafts" with a cross-reference to the §3.7 recommendations.
+
+\textbf{Reviewer 1, Point 6.}
+
+\begin{quote}
+Describe the ground truth used for validation more clearly: how the expert-written specifications and programs were reviewed, whether independent reviewers were involved, and how disagreements were handled.
+\end{quote}
+
+\textbf{Response.} Agreed. A new subsection "Ground Truth Construction" (§2.6, labelled \texttt{sec:ground\_truth}) has been added. It documents that ground truth for STUDY-A is the set of artefacts released at the original trial's database lock (specifications, programs, logs, RTFs), that those artefacts were authored and dual-reviewed by the original study programming team under the sponsor's standard policy, and that the present validation did not introduce a second independent annotator. The single ERROR and seven WARNINGs were re-classified by the author against the SAS Language Reference with no disagreements. The absence of an independent second annotator is acknowledged as a limitation in §4.5. The CDISC Pilot01 cross-validation (§3.10) uses frozen literal oracles from public artefacts and requires no expert annotation.
+
+\textbf{Reviewer 1, Point 7.}
+
+\begin{quote}
+Give more practical detail on installation, usability and reproducibility: which components are fully available, which require proprietary software such as SAS, and what can be reproduced without a licensed environment.
+\end{quote}
+
+\textbf{Response.} Agreed. The Reproducibility subsection (§2.6) has been expanded into three explicit partitions: (a) components reproducible without SAS --- all six MCP tools, all rule engines, synthetic-dataset generation, and the entire CDISC Pilot01 test suite (\texttt{pytest\ bench-program/track1-pilot01\ -q}); (b) components requiring a licensed SAS 9.4 installation --- only the execution portion of SK-003, SK-004, and SK-007; (c) components requiring an MCP-capable language-model agent --- prompt-based specification generation. The repository README provides a Docker quick-start and a Pilot01-only path that needs no proprietary software.
+
+\textbf{Reviewer 1, Point 8.}
+
+\begin{quote}
+The regulatory-compliance discussion should either be toned down or supported by more concrete evidence.
+\end{quote}
+
+\textbf{Response.} Agreed; see also R1.1. §4.3.2 has been rewritten and now bears the label \texttt{sec:regulatory\_caveat}. The new wording presents the four design features (deterministic rules, audit logging, separation of validated tools from stochastic reasoning, human-in-the-loop requirement) as enablers and immediately states that ClinAgent has not undergone formal CSV/CSA qualification, that the released codebase makes no claim of 21 CFR Part 11 or Annex 11 compliance, and that compliance determination must be made by each adopting organisation against its own validation policy.
+
+\textbf{Reviewer 1, Point 9.}
+
+\begin{quote}
+Several tables report very short validation times and perfect performance metrics, which may look implausible without more methodological detail.
+\end{quote}
+
+\textbf{Response.} Agreed. A "Timing note" footnote has been added beneath the Skill-by-Skill Validation Results table and a parallel clarification beneath the CDISC Pilot01 substrate table. Both notes specify that the reported times measure component-level execution of the deterministic ClinAgent code on a developer workstation (Python 3.11, single-threaded) and explicitly exclude (a) underlying SAS execution (typically seconds to minutes per dataset), (b) language-model inference latency for prompt-based skills, and (c) any network or filesystem-cache effects. The §3.1 framing paragraph repeats this scope for the section as a whole. End-to-end wall-clock characterisation is now flagged as future work in §4.6.
+
+\textbf{Reviewer 1, Point 10.}
+
+\begin{quote}
+The manuscript contains several typographical and formatting issues, including corrupted characters in words such as "artificial", "workflow" and "specification".
+\end{quote}
+
+\textbf{Response.} Agreed. The corruption was a PDF text-extraction artefact arising from the default Computer Modern fonts. \texttt{lmodern} has been added to the preamble together with a guarded \texttt{\textbackslash{}input\{glyphtounicode\}} and \texttt{\textbackslash{}pdfgentounicode=1}, which ensures that the fi, ffi, fl, and similar ligatures are mapped back to ASCII characters in the PDF text layer. Text extraction of "artificial", "workflow", and "specification" now returns the correct characters; copy-paste from the revised PDF has been verified.
+
+\subsection{Reviewer 2: Comments and Point-by-Point Responses}\label{sec:a.1.3-reviewer-2-comments-and-point-by-point-responses}
+
+Reviewer 2's overall assessment: the manuscript showed knowledge of AI agents and software engineering principles, with open source code available (Recommendation: Major Revision). The five specific comments and the author's responses follow.
+
+\textbf{Reviewer 2, Point 1.}
+
+\begin{quote}
+In Section 1.2 (line 59), specify and describe what a SAS7BDAT file is.
+\end{quote}
+
+\textbf{Response.} Agreed. §1.2 has been expanded at the first mention of SAS7BDAT files. The new text defines SAS7BDAT as the proprietary binary dataset format used by SAS software, describes the variable metadata (names, labels, formats, types, lengths) and row-oriented observations it stores, gives a quantitative example (a typical Phase 3 study contains 50--150 such files; the validation study's \texttt{adsl.sas7bdat} contains 669 records \(\times\) 56 variables, including subject identifier, treatment arm, and analysis-population flags), and explains why off-the-shelf AI coding agents cannot inspect such files natively.
+
+\textbf{Reviewer 2, Point 2.}
+
+\begin{quote}
+In Section 3.9.1, clarify what each variable in Equation 5 represents.
+\end{quote}
+
+\textbf{Response.} Agreed. §3.9.1 (Confidence Intervals) now defines every variable in Equation 5 immediately below the Wilson score interval: \(\hat{p}\) is the point estimate of the success proportion, \(n\) is the sample size, and \(z_{\alpha/2}\) is the standard-normal quantile for the target significance level (e.g., 1.96 for a 95\% confidence interval). In addition, §3.9.4 (Effect Size Analysis) expands the Cohen's \(d\) equation, now Equation 6 after insertion of the Wilson confidence-interval equation, with explicit definitions of \({\bar{x}}_{simple}\), \({\bar{x}}_{complex}\), \(n_{s} = 3\), \(n_{c} = 6\), \(s_{s} = 2.1\%\), and \(s_{c} = 26.8\%\), followed by the full pooled-standard-deviation formula \(s_{pooled} = \sqrt{((n_{s} - 1)s_{s}^{2} + (n_{c} - 1)s_{c}^{2})/(n_{s} + n_{c} - 2)}\) and numerical substitution. A small-sample caveat has been added because the effect-size estimate itself rests on only nine domains.
+
+\textbf{Reviewer 2, Point 3.}
+
+\begin{quote}
+In Section 3.9.2, all metrics in the confusion matrix show 100\%; explain what this means from a machine-learning perspective and how the proposed method contributes to the agreement with the experts.
+\end{quote}
+
+\textbf{Response.} Agreed. §3.9.2 has been rewritten. The revision states that in machine-learning terms sensitivity = specificity = precision = NPV = F1 = MCC = 1.0 would normally indicate a classifier that perfectly reproduces the expert label set on the sample, and then notes that the underlying mechanism is not a learned model but a deterministic regex rule engine matching the literal \texttt{ERROR:} / \texttt{WARNING:} / \texttt{NOTE:} prefixes documented by the SAS Language Reference, together with a curated suppression list of known-benign warnings. The contribution of ClinAgent at this layer is therefore framed as rule curation --- identifying the line patterns expert reviewers treat as actionable versus benign --- rather than learning behaviour. The 100\% alignment indicates coverage of the patterns present in this study's 13 logs and is not a generalisation claim. A Wilson-interval caveat (R1.3) immediately follows.
+
+\textbf{Reviewer 2, Point 4.}
+
+\begin{quote}
+In Figures 1, 4, 5 and 6, some text and data points overlap or run outside the figure margins.
+\end{quote}
+
+\textbf{Response.} Agreed. All four figures have been adjusted: (Fig.~1) the "external" annotation on the AI Coding Agent box has been anchored above the box so it no longer overlaps the agent label; (Fig.~4) \texttt{ymax} has been raised from 105 to 118, the chart height increased, x-limits enlarged, and data labels formatted to integers so no "100" label collides with the axis frame; (Fig.~5) \texttt{ymax} has been raised to 125, the legend moved below the chart, and the "Simple domains achieve \(>\)96\%" callout has been boxed and re-located to free space above the complex-domain bars with a curved arrow pointing to ADEX; (Fig.~6) the axis has been widened on all four sides, three overlapping cluster labels (ADEX/ADCM, ADEG/ADVS, ADLB) have been re-anchored so no two labels collide, and the \(\rho/p\) box has been moved to clear space at (70, 95) with extra inner padding so it no longer touches the trend line.
+
+\textbf{Reviewer 2, Point 5.}
+
+\begin{quote}
+Section 4.5 notes that performance across different AI agents was not checked; the reviewer asked whether only the software and functional capabilities were assessed in the paper and, if so, asked for this to be made clear in Section 1 or Section 2.
+\end{quote}
+
+\textbf{Response.} Yes, this is correct, and the clarification has been added in both locations. Contribution 4 in §1.4 has been rewritten to state that the validation framework evaluates "the software and functional capabilities of each skill independent of agent choice" and that "benchmarking across different language-model agents is intentionally out of scope". The same statement now appears at the head of §2.6 (Evaluation Methodology) and is cross-referenced from §4.5 (Limitations) so the scope is consistent across the Introduction, Methods, and Discussion.
+
+\subsection{Closing Summary of the Response Letter}\label{sec:a.1.4-closing-summary-of-the-response-letter}
+
+\begin{quote}
+Together, these revisions (i) reframe the manuscript as a single-study, proof-of-concept validation of the ClinAgent skill and tool layer (software and functional capabilities), (ii) present the deterministic-tool results with their associated confidence intervals rather than as headline 100\% figures, (iii) explicitly distinguish deterministic tool performance from language-model-dependent performance throughout, (iv) retract the regulatory-compliance claim to a statement of design alignment, (v) expand the ground-truth and reproducibility descriptions, and (vi) correct the typographic and figure-layout issues identified by both reviewers. I believe these changes substantially address the reviewers' and editorial board's expectations and remain available to provide any further clarification.
+
+Sincerely, Jaime Yan --- PhD Program, Harrisburg University of Science and Technology. ORCID: 0009-0007-1786-7259. Email: myan7@my.harrisburgu.edu
+\end{quote}
+
+\section{CAVE-Onc (PLOS ONE, PONE-D-26-23449)}\label{sec:a.2-cave-onc-plos-one-pone-d-26-23449}\label{appendix-peer-review-caveonc}
+
+\subsection{Editorial Decision}\label{sec:a.2.1-editorial-decision}
+
+Manuscript: \emph{CAVE-Onc: Graph-constrained agentic validation for cross-domain contradictions in CDISC oncology submissions}; journal: PLOS ONE; manuscript ID: PONE-D-26-23449; Academic Editor: Le Zhang. The paper was revised, accepted, and published (2026), doi:10.1371/journal.pone.0350376. The decision letters, reviewer comments and author response in this section are reproduced from the peer-review history that PLOS ONE publishes openly with the article (records r001--r004); both reviewers elected to remain anonymous. The Academic Editor's decision letter reads, in part:
+
+\begin{quote}
+Dear Dr.~Yan,
+
+Thank you for submitting your manuscript to PLOS ONE. After careful consideration, we feel that it has merit but does not fully meet PLOS ONE's publication criteria as it currently stands. Therefore, we invite you to submit a revised version of the manuscript that addresses the points raised during the review process.
+
+{[}... submission logistics and journal boilerplate omitted ...{]}
+
+We look forward to receiving your revised manuscript.
+
+Kind regards,
+
+Le Zhang\\
+Academic Editor\\
+PLOS One
+\end{quote}
+
+The decision letter additionally listed seven standard journal requirements (style and file naming; participant consent; code sharing; data-availability repository name; abstract match between submission form and manuscript; full ethics statement in Methods; and suggested citations). The author's responses to those requirements are reproduced in Section~\hyperref[appendix-peer-review-caveonc-reqs]{A.2.3} below, using the requirement labels of the response letter.
+
+\subsection{Reviewer Comments (Verbatim)}\label{sec:a.2.2-reviewer-comments-verbatim}
+
+Both reviewers first completed the journal's standardized questionnaire:
+
+\begin{quote}
+1. Is the manuscript technically sound, and do the data support the conclusions? The manuscript must describe a technically sound piece of scientific research with data that supports the conclusions. Experiments must have been conducted rigorously, with appropriate controls, replication, and sample sizes. The conclusions must be drawn appropriately based on the data presented.
+
+Reviewer \#1: Partly Reviewer \#2: Yes
+
+2. Has the statistical analysis been performed appropriately and rigorously?
+
+Reviewer \#1: Yes Reviewer \#2: Yes
+
+3. Have the authors made all data underlying the findings in their manuscript fully available? The PLOS Data policy requires authors to make all data underlying the findings described in their manuscript fully available without restriction, with rare exception (please refer to the Data Availability Statement in the manuscript PDF file). The data should be provided as part of the manuscript or its supporting information, or deposited to a public repository. For example, in addition to summary statistics, the data points behind means, medians and variance measures should be available. If there are restrictions on publicly sharing data---e.g.~participant privacy or use of data from a third party---those must be specified.
+
+Reviewer \#1: Yes Reviewer \#2: Yes
+
+4. Is the manuscript presented in an intelligible fashion and written in standard English? PLOS ONE does not copyedit accepted manuscripts, so the language in submitted articles must be clear, correct, and unambiguous. Any typographical or grammatical errors should be corrected at revision, so please note any specific errors here.
+
+Reviewer \#1: Yes Reviewer \#2: Yes
+
+5. Review Comments to the Author. Please use the space provided to explain your answers to the questions above. You may also include additional comments for the author, including concerns about dual publication, research ethics, or publication ethics. (Please upload your review as an attachment if it exceeds 20,000 characters.)
+\end{quote}
+
+\subsubsection*{Reviewer \#1}\label{sec:reviewer-1}
+
+\begin{quote}
+This manuscript addresses an interesting and practically relevant problem: extending CDISC validation beyond rule-based checks to capture cross-domain semantic contradictions in oncology submissions. The system design is thoughtful, and the idea of combining SHACL with a constrained agentic layer is potentially useful. However, in its current form, the evidence is not yet strong enough to support the broad claims made in the abstract and conclusion.
+
+My main concern is external validity. The headline result, including 20/20 detection, is obtained on a synthetic contradiction corpus that was injected into clean open-source datasets, and the 20 archetypes were hand-designed with knowledge of the intended constraint patterns. That makes the benchmark highly favorable to the proposed system and limits the strength of the claim that the method generalizes to real regulatory submissions. In addition, 19 of the 20 archetypes are essentially encoded directly as bespoke SHACL-SPARQL rules, so the evaluation is closer to a tailored rule-engine demonstration than a blind test of expressiveness.
+
+The comparison against existing tools is also incomplete. For a manuscript making a practical validation claim, only evaluating against CORE and an L1 ablation is not sufficient. The manuscript notes that Pinnacle 21 and other planned baselines were not functional, but that omission materially weakens the contribution. Without a stronger set of accepted baselines, it is hard to judge whether the proposed framework is genuinely better, or simply differently engineered.
+
+The statistical treatment is technically correct in places, but not fully convincing. A sample of 20 archetypes is very small for strong performance claims, and the exact binomial CI is necessarily wide. The McNemar test on a hand-crafted injected corpus is also not very informative about real-world utility. I was also concerned that several SHACL shapes produce violations on clean reference data, which suggests the method currently relies on delta-based suppression or protocol-specific tuning rather than robust specificity. This should be discussed much more explicitly, because it directly affects deployability.
+
+The Layer 3 "agentic" component is only demonstrated on one archetype (A19), and the description suggests a largely deterministic workflow rather than a genuinely agentic reasoning system. The manuscript should either justify this terminology more carefully or simplify the framing. As written, the necessity of the extra layer is only weakly supported.
+
+The writing is generally understandable, though some claims are overstated relative to the evaluation design, especially in the abstract and conclusion. I would recommend a substantial revision that narrows the claims, adds stronger external baselines, and provides validation on real or held-out regulatory data before drawing broad conclusions.
+\end{quote}
+
+\subsubsection*{Reviewer \#2}\label{sec:reviewer-2}
+
+\begin{quote}
+This paper proposes CAVE-Onc, a two-layer graph-constraint verification framework for detecting cross-domain semantic inconsistencies in oncology SDTM data. This work has clear practical motivations, distinct technical layers, and a rigorous evaluation design. Experiments demonstrate that CAVE is highly complementary to CORE and can detect all 20 predefined contradiction prototypes, with substantial expert agreement. The overall quality is satisfactory for publication. However, revisions are required in the following aspects to improve academic standardization and readability.
+
+1. Only A19 was uniquely detected by L3 (Overall Response Discrepancy in RECIST Table 7). The paper acknowledges that "this logic can also be encoded as complex SHACL-SPARQL, yet it is difficult to maintain". Nevertheless, the difference in maintainability has not been verified through user experiments or quantitative metrics such as rule-writing time and cognitive load. Could the author provide an example that compares the line count and branch complexity between SHACL-SPARQL coding and LangGraph workflow coding?
+
+2. Validating each prototype with L1 takes 110 seconds (Track B), while the CORE baseline records 103.4 seconds (Fig 3). Despite the relatively small overhead, the nearly two-minute absolute time per prototype may be excessive for real-world submissions involving hundreds of subjects. The paper mentions that migration to Trav-SHACL or Oxigraph can bring optimizations, yet it fails to provide an estimated range of performance improvements. Additionally, is the 25ms for L3 the inference time exclusive to A19, or the routing overhead incurred by L3 for all prototypes? The article states "L3 invocation rate = 5\% (1/20)". If L3 only performs core inference on A19, is the 25 ms allocated to the remaining 19 prototypes solely used for routing judgment?
+
+3. The contradictory corpora in this study are synthetically injected rather than sourced from real regulatory submission data. While synthetic data boasts the advantages of controllability and reproducibility, it fails to capture the complexity of real-world scenarios, including arbitrary patterns of missing data, foreign key relationships that violate assumptions, undefined subject-visit structures, and interaction effects when multiple contradictions coexist. Therefore, it remains unclear whether the 100\% detection rate reported on synthetic data would generalize to real regulatory submission data, which may involve uncontrolled noise, missingness, and multi-archetype interactions. It is also suggested that the authors explicitly acknowledge in the limitations section that the method has not been validated on real-world data.
+\end{quote}
+
+Both reviewers declined to make their identities public for this peer review (Reviewer \#1: No; Reviewer \#2: No).
+
+\subsection{Author Response: Editor and Journal Requirements}\label{sec:a.2.3-author-response-editor-and-journal-requirements}\label{appendix-peer-review-caveonc-reqs}
+
+The response letter (final revision, 2026-07-07) states that all revisions are shown in the accompanying tracked-changes manuscript, and that the new analyses are reproducible via \texttt{scripts/maintainability\_analysis.py}, \texttt{scripts/perf\_benchmark.py}, and \texttt{scripts/heldout\_analysis.py}, with numerical results in \texttt{eval/maintainability.json}, \texttt{eval/perf\_benchmark.json}, and \texttt{eval/heldout\_results.json}. Its preamble reads:
+
+\begin{quote}
+We thank the Academic Editor and both reviewers for their careful and constructive evaluation. The reviews converge on a single, fair central point --- that our headline claims outrun a benchmark that is synthetic and, by construction, favorable to the method. We have taken this seriously and have (1) narrowed the claims to what the evidence supports --- an expressiveness contribution rather than a generalization result; (2) added new quantitative evidence the reviewers requested (a maintainability comparison, a backend-performance estimate, and a held-out generalization test); and (3) disclosed more explicitly the specificity and ecological-validity limitations. We believe these changes materially strengthen the paper while keeping its contribution honestly scoped. Below we respond to each point. Reviewer text is quoted; our response and the corresponding manuscript changes follow.
+\end{quote}
+
+The response to the Editor's seven journal requirements, verbatim from the response letter:
+
+\textbf{Requirement 1 (Style / file naming).} Change: manuscript and figure files conform to PLOS ONE templates and naming conventions.
+
+\textbf{Requirement 2 (Participant consent).} This study uses only open-source and synthetic data (CDISC SDTM/ADaM Pilot Project data and the open-source pharmaversesdtm package) and involves no human subjects, no identifiable patient data, and no new data collection; informed consent was therefore not applicable and not waived by a committee because no human-subjects research was conducted. (See also Requirement 6 for the full ethics statement.)
+
+\textbf{Requirement 3 (Code sharing).} All author-generated code is released without restriction under an OSI-approved license at \url{https://github.com/yanmingyu92/CAVE-Onc-Benchmark}. Change: the public repository contains the SHACL shapes, the XPT-to-RDF adapter, the L1/L3 engine, the evaluation harness, and the new analysis scripts added in this revision (maintainability, performance, held-out generalization, and the empirical CORE/P21 baseline) together with their result files.
+
+\textbf{Requirement 4 (Data Availability --- repository name).} Change: the Data Availability Statement now names the repository explicitly: "CAVE-Onc-Benchmark (GitHub: yanmingyu92/CAVE-Onc-Benchmark)" and the OSF project (\url{osf.io/fx2ky}).
+
+\textbf{Requirement 5 (Abstract match).} Change: the manuscript abstract was narrowed (per R1-1) to an expressiveness/construction-validation framing, and the submission-form abstract has been updated to match the revised manuscript abstract verbatim (300 words).
+
+\textbf{Requirement 6 (Ethics statement in Methods).} Change: an explicit "Ethics statement" was added to Methods and the online submission form: "This study analyzed only publicly available, de-identified/synthetic datasets and did not involve human participants; no IRB/ethics-committee review or informed consent was required, as no human-subjects research was conducted."
+
+\textbf{Requirement 7 (Suggested citations).} No specific prior works were mandated; we evaluated the reviewers' conceptual pointers (e.g., RECIST modelling literature) and cite where relevant.
+
+\subsection{Author Response: Reviewer 1}\label{sec:a.2.4-author-response-reviewer-1}
+
+The response letter's lead-in to Reviewer \#1 reads:
+
+\begin{quote}
+We thank Reviewer \#1 for recognizing the problem as "interesting and practically relevant" and the SHACL + constrained-agent design as "thoughtful" and "potentially useful." The five concerns below are well taken; our central response is to narrow the claims and add the requested evidence.
+\end{quote}
+
+\textbf{Reviewer 1, Point 1 (R1-1: External validity / favorable synthetic benchmark).}
+
+\begin{quote}
+"The headline result, including 20/20 detection, is obtained on a synthetic contradiction corpus ... the 20 archetypes were hand-designed with knowledge of the intended constraint patterns. That makes the benchmark highly favorable ..."
+\end{quote}
+
+\textbf{Response.} We agree. We have reframed the contribution throughout from a detection/generalization claim to an expressiveness claim: CAVE-Onc demonstrates that SHACL-SPARQL graph constraints and a constrained agent can express cross-domain oncology contradictions that imperative engines structurally cannot --- established here by construction validation. We no longer state or imply that the 100\% figure generalizes to real submissions.
+
+To provide evidence beyond the constructed corpus, we added two new analyses. First, a held-out generalization test (new Results subsection; see R1-2). Second, since the original submission our Project Data Sphere application was granted, and we have now completed a real-world data validation on two independent oncology trials (new Results subsection, "Real-world data validation"): we mapped each trial from its legacy sponsor format to SDTM (with fidelity locked by regression tests --- the sum-of-diameters invariant holds in 93\% and 100\% of visits respectively), then ran (i) a naturalistic-specificity study on the unmutated real data (the engine stayed highly specific, 0.06--0.09 archetype flags/subject) and (ii) a mutation-transfer study injecting the 20 archetypes into real trial structure (10/11 and 16/18 of the applicable archetypes detected). This directly addresses the ecological-validity concern rather than deferring it.
+
+\textbf{Changes.} Abstract and Conclusion narrowed; new "Generalization beyond constructed archetypes" and "Real-world data validation" subsections; Limitations expanded (see R1-2, R1-4, R2-3).
+
+\textbf{Reviewer 1, Point 2 (R1-2: "Closer to a tailored rule-engine than a blind test of expressiveness").}
+
+\begin{quote}
+"19 of the 20 archetypes are essentially encoded directly as bespoke SHACL-SPARQL rules, so the evaluation is closer to a tailored rule-engine demonstration than a blind test of expressiveness."
+\end{quote}
+
+\textbf{Response.} This is a fair characterization of the original design, which we now label explicitly as construction validation. To test genuine generalization, we authored five held-out archetypes (H01--H05) after the shape library was frozen, probing patterns the existing 18 shapes were not designed for, and ran them against the existing shapes + agent with no new shape authoring. Using a rigorous subject-specific detection criterion (a new violation must appear on the injected subject), the existing shapes detected 3/5; only 2/5 caught the intended cross-domain mechanism (H01 via the A02 shape; H04 via the A18 shape), while two genuinely novel patterns were missed (H02 consent-after-exposure; H05 exposed-but-unassigned), and one (H03) was caught only coincidentally by the agent. This partial, honest result is exactly what one expects from a real expressiveness test: the constructed shapes transfer to some unseen contradictions and miss others that would require new shapes. We present it as such and have removed any implication of blind completeness.
+
+\textbf{Changes.} New Results subsection with the held-out table; Limitations note that detection of unseen patterns is partial and shape-dependent.
+
+\textbf{Reviewer 1, Point 3 (R1-3: Incomplete baselines, Pinnacle 21 etc.).}
+
+\begin{quote}
+"only evaluating against CORE and an L1 ablation is not sufficient ... that omission materially weakens the contribution."
+\end{quote}
+
+\textbf{Response.} We agree, and have now run the CDISC Rules Engine (CORE v0.15) empirically on the injected Track B corpus rather than relying on a structural argument. The result is more nuanced than our original "CORE 0/20" and we have corrected the manuscript accordingly. CORE detects 8/20 archetypes --- but all eight fall among the ten archetypes that were deliberately seeded from existing CORE conformance rules (e.g., ARMCD absent from the TA codelist, RFXSTDTC/RFXENDTC reference-date aggregation, duplicate USUBJID; see the benchmark's archetype provenance), which CAVE re-expresses as ported SHACL shapes. On the ten non-CORE archetypes --- the cross-domain RECIST overall-response, confirmation-window, and multi-domain temporal/value contradictions that CORE's domain-scoped rule language cannot express --- CORE detects 0/10 while CAVE detects 10/10 (McNemar exact p = 0.002). This empirical split sharpens the contribution: the uniquely graph-expressible advantage is precisely the non-CORE class, and the overlap on the eight CORE-seeded archetypes is an honest portability finding, not a novelty one. Regarding Pinnacle 21: we have now also run the branded Pinnacle 21 Community FDA production engine (FDA 2405.2) --- the validator pharmaceutical sponsors actually submit with --- on the identical corpus. It detects 6/20 archetypes, again entirely within the CORE-seeded structural class, and, like CORE, 0/10 of the non-CORE cross-domain contradictions (CAVE 10/10; McNemar exact p = 0.002). The two engines even ship slightly different structural rule sets (the FDA engine lacks CORE's reference-date-aggregation and multiple-race checks but adds a missing-exposure check), which shows the 0/10 non-CORE result is a property of the domain-scoped paradigm, not of one engine. The Pinnacle 21 PMDA engine and the Isolation Forest (B4) baseline remain deferred. Both empirical runs are public and reproducible via \texttt{scripts/run\_p21\_fda\_baseline.py} and \texttt{scripts/run\_core\_p21\_baseline.sh}.
+
+\textbf{Changes.} Abstract, Results (Table 3 + text), and Limitations now report two empirical industry baselines run on the injected corpus --- the open CORE engine (8/20) and the branded Pinnacle 21 FDA production engine (6/20) --- both 0/10 vs CAVE 10/10 on the non-CORE cross-domain archetypes; the prior "CORE 0/20" / "P21 wraps CORE" phrasing is replaced. Full adjudication: \texttt{docs/item\_core\_p21\_findings.md} (CORE) and \texttt{eval/p21\_fda\_benchmark.json} (+ \texttt{eval/p21\_fda\_new\_issues.json} raw deltas; P21).
+
+\textbf{Reviewer 1, Point 4 (R1-4: Statistics, small sample, and shapes firing on clean data).}
+
+\begin{quote}
+"several SHACL shapes produce violations on clean reference data, which suggests the method currently relies on delta-based suppression or protocol-specific tuning rather than robust specificity. This should be discussed much more explicitly ..."
+\end{quote}
+
+\textbf{Response.} We agree and now treat this directly. In the course of this revision we confirmed and quantified the concern: the RS-enrichment step used to enable agent evaluation assigns a fixed non-target response to all subjects, which itself creates baseline RECIST Table 7 contradictions on clean data (two subjects in our corpus). More broadly, three archetype shapes (A01, A03, A07) produce violations on clean reference data, and our held-out analysis motivated a subject-specific detection criterion rather than a naive global flag-count delta, which can over-credit detection when baseline enrichment adds noise. We have therefore (1) adopted and reported the subject-specific detection criterion (held-out generalization 3/5), (2) scoped the RS-enrichment to subjects with a measurable target response, which removes the enrichment-induced baseline contradictions, and (3) state plainly that production deployment requires specificity refinement (per-subject realistic enrichment and/or protocol-specific configuration) before the delta-based methodology can be removed. We also retain the appropriately wide exact-binomial interval and present the n=20 result as construction validation, not a powered performance claim.
+
+\textbf{Update (post-submission strengthening).} We have since materially reduced the delta reliance itself. Restricting the A03 exposure-versus-adverse-event shape to a subject's first exposure (a treatment-related AE cannot precede first dose) cuts its clean-data flags from 121 to 3 --- each a genuine "related event before first exposure" instance rather than a spurious match --- so 17/20 archetypes are now detectable single-pass (one dataset, no clean-baseline subtraction) with only 4 clean-data flags in total, all genuine (\texttt{eval/single\_pass\_results.json}). The 20/20 Track B result is likewise reproducible under the subject-specific criterion from the current shapes (\texttt{eval/track\_b\_candidate\_results.json}), independent of any global flag-count delta.
+
+\textbf{Changes.} Limitations substantially expanded on specificity/delta-suppression; Limitations and the held-out Results subsection note the enrichment-induced baseline contradictions; Results report the rigorous subject-specific criterion; Discussion reports the single-pass hardening (A03 121\(\rightarrow\)3; 17/20 single-pass).
+
+\textbf{Reviewer 1, Point 5 (R1-5: "Agentic" terminology / L3 necessity).}
+
+\begin{quote}
+"The Layer 3 'agentic' component is only demonstrated on one archetype (A19) ... a largely deterministic workflow rather than a genuinely agentic reasoning system."
+\end{quote}
+
+\textbf{Response.} We agree the primary A19 path is deterministic by design --- a deliberate choice for reproducibility and 21 CFR Part 11 auditability --- and we now say so explicitly, reserving "agentic" for the orchestration/typed-tool-call layer rather than implying open-ended reasoning. To substantiate the necessity of a separate layer (rather than terminology alone), we add the quantitative maintainability comparison Reviewer \#2 requested (see R2-1): encoding the A19 RECIST Table 7 logic as a single SHACL-SPARQL constraint requires a 34-deep nested IF() expression with zero independently testable sub-components (and one so deep it overruns the standard SPARQL parser), whereas the agent expresses the identical, verified-equivalent logic as a flat lookup table plus 22 small, individually testable steps. This supports the architectural boundary --- declarative shapes for pattern constraints, a modular agent workflow for decision-matrix logic --- on maintainability grounds, independent of the "agentic" label.
+
+\textbf{Changes.} Discussion softens the "agentic" framing and adds the maintainability evidence and table; we note L3 evaluation remains limited to A19 (already in Limitations).
+
+\subsection{Author Response: Reviewer 2}\label{sec:a.2.5-author-response-reviewer-2}
+
+The response letter's lead-in to Reviewer \#2 reads: "We thank Reviewer \#2 for finding the motivation clear, the technical layers distinct, and the evaluation design rigorous, and for the specific, actionable requests below."
+
+\textbf{Reviewer 2, Point 1 (R2-1: Quantify maintainability, line count + branch complexity).}
+
+\begin{quote}
+"Could the author provide an example that compares the line count and branch complexity between SHACL-SPARQL coding and LangGraph workflow coding?"
+\end{quote}
+
+\textbf{Response.} Yes. We implemented the A19 RECIST Table 7 logic both ways and verified the two implementations are functionally equivalent (both detect the injected A19 contradiction), then measured them (radon for the Python path; query-structure analysis for the SPARQL path):
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(396.911pt - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(396.911pt - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(396.911pt - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Dimension}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{SHACL-SPARQL (single shape)}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{LangGraph L3 (agent)}
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Artifact LOC (non-blank/comment) & 36 & 241 \\
+Table 7 encoding & 34-deep nested IF() (SHACL forbids VALUES) & flat 34-row dict (cyclomatic complexity 1) \\
+Max decision nesting & 34 & 7 \\
+Branch points & 41 total CC & 62 (avg 2.82, max 7) \\
+Independently unit-testable sub-components & 0 (monolithic) & 22 \\
+\end{longtable}
+}
+
+We are careful not to overstate: raw line count actually favours the SPARQL form (36 vs 241), because the agent file carries reusable framework scaffolding. The maintainability gap is therefore structural rather than line-count: the SPARQL form collapses the matrix, three cross-record joins, three normalizations and four filters into one \textasciitilde20-line query with a 34-deep nested expression and no isolatable, testable sub-steps; the agent form distributes the same logic into 22 small testable blocks with the matrix as a diff-friendly table. This is the basis for our "difficult to maintain" claim, now quantified.
+
+\textbf{Changes.} New maintainability table and paragraph in Discussion (see also R1-5).
+
+\textbf{Reviewer 2, Point 2 (R2-2: Performance --- absolute runtime, backend speedup range, and what 25 ms measures).}
+
+\begin{quote}
+"the nearly two-minute absolute time per prototype may be excessive ... it fails to provide an estimated range of performance improvements. Additionally, is the 25 ms for L3 the inference time exclusive to A19, or the routing overhead ... for all prototypes?"
+\end{quote}
+
+\textbf{Response --- the 25 ms.} We clarify: the 25 ms is the full L3 agent execution per archetype run --- querying RS for OVRLRESP/NTOVRLRESP/NEWLEC, applying the Table 7 lookup, and comparing --- executed over all subjects on every run ({[}extraction artifact{]}3.1 ms/subject across 8 subjects; the contradiction-emission step is negligible, within measurement noise). It is not "routing for 19 archetypes plus inference for A19". The agent has no inference-skipping fast path; compute is incurred on all 20 runs. The previously reported "5\% invocation rate" refers to detection (1/20 archetypes yields a trace), not to compute. We have corrected the manuscript wording to distinguish execution from detection/trigger.
+
+\textbf{Response --- backend speedup range.} We provide a concrete estimate by benchmarking the same 18 archetype SPARQL constraint queries on the current rdflib engine versus Oxigraph (pyoxigraph) over identical data: aggregate execution time falls from 48.6 s to 1.40 s, a \textasciitilde34.7\(\times\) aggregate speedup (median 32.3\(\times\)). Since SPARQL execution dominates L1 wall-clock, this gives a data-backed range for the backend-migration claim (replacing the previous unquantified statement). We note this is an engine-level micro-benchmark; a full Trav-SHACL integration would additionally remove pySHACL focus-node and shape-parsing overhead, and we frame the absolute two-minute figure as a property of the rdflib reference implementation rather than the approach.
+
+\textbf{Update (post-submission strengthening).} We have since run a real large-scale benchmark on the Oxigraph backend at 918 / 2 142 / 4 896 synthetic subjects (\texttt{scripts/run\_scale\_benchmark\_large.py}, \texttt{eval/scale\_benchmark\_large.json}): the cross-domain SHACL-SPARQL detection scales sub-linearly (least-squares log-log exponent 0.982, \(R^{2}\) = 0.99; \textasciitilde5 ms/subject; \textasciitilde200--234 subjects/s), validating \textasciitilde4 900 subjects' contradictions in \textasciitilde24 s of query time, with peak memory 1.5--6.5 GB (continuously sampled). The full real cohorts complete end-to-end in \textasciitilde91 s (Synta, 325 subjects) and \textasciitilde42 s (CA012, 227 subjects) --- runs the pre-Oxigraph stack could not finish --- so the two-minute weakness becomes a measured strength at deployment scale (Discussion).
+
+\textbf{Changes.} Results clarify the 25 ms decomposition and the execution-vs-detection distinction; Discussion adds the \textasciitilde30--35\(\times\) Oxigraph estimate with the micro-benchmark caveat.
+
+\textbf{Reviewer 2, Point 3 (R2-3: Synthetic data; missingness, FK violations, multi-archetype interaction).}
+
+\begin{quote}
+"it remains unclear whether the 100\% detection rate ... would generalize to real regulatory submission data ... It is also suggested that the authors explicitly acknowledge in the limitations section that the method has not been validated on real-world data."
+\end{quote}
+
+\textbf{Response.} We agree, and we have gone beyond acknowledgement. We now report a real-world data validation on two independent Project Data Sphere oncology trials (new Results subsection; see R1-1). On the unmutated real data the engine remained highly specific (0.06--0.09 archetype flags per subject), and when the 20 archetypes were injected into real trial structure it detected 10/11 (Synta) and 16/18 (CA012) of the applicable archetypes --- those whose required domains the trial actually provides. We are deliberately careful not to overclaim: the Limitations section states that this was measured on data we mapped to SDTM rather than on raw regulatory submissions (which can exhibit arbitrary missingness, foreign-key violations, and undefined visit structures these two trials do not fully capture), and that mutation-transfer measures recall on injected contradictions rather than the prevalence of naturally occurring ones. We additionally provide a probe of the multi-archetype interaction case: held-out archetype H01 co-injects two contradictions in one subject, and we observe partial masking --- only the new-lesion contradiction is detected while the SLD/PD contradiction is missed in the multi-archetype context, concretely illustrating the interaction effect the reviewer raised.
+
+\textbf{Update (post-submission strengthening).} We have since addressed the reviewer's three specific perturbation concerns directly, rather than only acknowledging them. An adversarial robustness sweep (\texttt{scripts/run\_robustness\_sweep.py}, \texttt{eval/robustness\_sweep.json}) injects exactly these perturbations --- arbitrary missingness (10--50\% row deletion), broken RELREC / orphan foreign keys, undefined visit structures (corrupted VISITNUM), and co-occurring contradictions --- into the two mapped trials. The engine (i) stays specific under missingness (deleting rows never increases the contradiction-flag count), (ii) never crashes under orphan keys or dangling references, (iii) catches corrupted visits via the visit-window shape with only bounded spillover, and (iv) refines the multi-archetype finding: injecting every mutually-compatible individually-detectable contradiction into one subject (up to 10) yields 1.00 joint recall, showing the H01 masking arises specifically between contradictions that overwrite the same overall-response record (mutually exclusive by construction) rather than from detector interference. This is reported in the Discussion.
+
+\textbf{Changes.} New "Real-world data validation" Results subsection (two PDS trials, E1 specificity + E2 mutation transfer); Limitations updated to report the real-data validation with its remaining caveats; held-out results include the H01 masking finding; Discussion adds the adversarial robustness sweep (missingness / FK / undefined visits / co-occurrence) and the efficiency scale benchmark.
+
+\subsection{Closing of the Response Letter}\label{sec:a.2.6-closing-of-the-response-letter}
+
+\begin{quote}
+We are grateful for the reviewers' time and believe the revised manuscript is more rigorous, more honestly scoped, and more useful as a result. We are happy to provide the new analysis scripts and raw outputs to the reviewers on request.
+\end{quote}

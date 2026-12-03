@@ -1,0 +1,679 @@
+\chapter{Paper 3: Synthetic CDISC Dataset Generation via Skills, MCP, and Implementation Guide Architecture}\label{sec:paper-3-synthetic-cdisc-dataset-generation-via-skills-mcp-and-implementation-guide-architecture}\label{paper-three}
+
+\section{Introduction}\label{sec:introduction-3}
+
+\subsection{The Synthetic Data Challenge in Clinical Trials}\label{sec:the-synthetic-data-challenge-in-clinical-trials}
+
+Pharmaceutical organizations need high-quality synthetic clinical trial data for software development, validation testing, regulatory submission preparation, and analyst training (Chen et al. 2021). Producing such data while honoring the Clinical Data Interchange Standards Consortium (CDISC) models---the Study Data Tabulation Model (SDTM) (CDISC 2021b) and the Analysis Data Model (ADaM) (CDISC 2021a)---runs into three interlocking difficulties:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  \textbf{Complex variable relationships}: Datasets carry dozens of derived and coupled variables, and their dependencies fall into four classes, each with its own failure mode. (i)~\emph{Deterministic derivation identities}: some variables are exact functions of others---TRTDURD = TRTEDT \(-\) TRTSDT + 1 and CHG = AVAL \(-\) BASE must hold row by row, and spec-level banding such as AGEGR1 from AGE must follow the Implementation Guide's cut points. (ii)~\emph{Temporal ordering constraints}: dates must respect clinical chronology---treatment start must not follow treatment end, and each visit must fall inside the treatment period it belongs to. (iii)~\emph{Referential cross-dataset constraints}: records must resolve to the same subjects and values across files---every ADAE.USUBJID must exist in ADSL, and each dataset's treatment values must match ADSL. (iv)~\emph{Distributional constraints}: values must follow the study's design laws---AGE drawn from a truncated normal on {[}18, 85{]}, the protocol's sex ratio, and the configured arm allocation. Break any one of these and the dataset fails regulatory validation.
+\item
+  \textbf{Medical terminology integration}: Realistic coding draws on dictionaries with 200,000+ terms (the Medical Dictionary for Regulatory Activities, MedDRA (MedDRA MSSO 2024)) and extensive drug classifications (WHODrug (Uppsala Monitoring Centre 2024))---vocabularies far too large to embed in an LLM context window.
+\item
+  \textbf{Cross-dataset consistency}: A submission package usually holds 5--15 interrelated ADaM datasets that must share subject identifiers (USUBJID), treatment assignments, and temporal relationships. Generate them independently and referential-integrity violations are all but guaranteed.
+\end{enumerate}
+
+Existing tools each cover part of this ground, and none covers all of it. Pinnacle 21 (Pinnacle 21 2024) validates data but does not generate it. Python-based generators (Lacal 2021) produce structured records but provide neither LLM integration nor medical-dictionary access. General-purpose LLM data generators (Borisov et al. 2023) are flexible but carry no mechanism for transferring domain knowledge. The gap, then, is a generator that teaches an LLM the standard, gives it query-time access to the vocabularies, and makes cross-dataset agreement a property of how the data are produced rather than something checked afterward. This paper closes that gap.
+
+\subsection{Research Questions}\label{sec:research-questions-3}
+
+This paper addresses three research questions:
+
+\begin{itemize}
+\item
+  \textbf{RQ3a}: Can an LLM-powered framework generate synthetic clinical trial data that is structurally conformant, well constructed relative to a knowledge-free baseline, and distributionally similar to a public CDISC reference? (The operationalization---a four-check conformance gate, a construction-fidelity score against the baseline, and distributional similarity against the reference---is defined in the Methods; the research question itself is stated here without embedding its results or thresholds.)
+\item
+  \textbf{RQ3b}: Does a modular knowledge architecture (Skills + MCP + Templates) achieve cross-dataset consistency through structural guarantees rather than post-hoc validation? (As Chapter~\hyperref[paper-three]{4} reports, the ablation that would have tested this question directly was withdrawn during the source manuscript's revision, so RQ3b is addressed by design argument rather than by experiment; see Sec.~4.4.7 and Sec.~4.6.)
+\item
+  \textbf{RQ3c}: Does the architecture generalize to other standards-compliant data-generation domains? (Addressed by argument and illustrative extension only; no cross-domain experiment is reported.)
+\end{itemize}
+
+This work evolved from the original dissertation proposal's plan for traditional synthetic-data generation; the rationale and full lineage are recorded in Chapter~\hyperref[paper-three]{4} (Relationship to Original Proposal) and Appendix~C.
+
+\section{Background and Related Work}\label{sec:background-and-related-work-2}
+
+\subsection{CDISC Data Standards}\label{sec:cdisc-data-standards}
+
+The CDISC ecosystem defines two complementary data models for regulatory submissions (CDISC 2021a; CDISC 2021b):
+
+\begin{itemize}
+\item
+  \textbf{SDTM} standardizes raw clinical observations by domain (DM, AE, EX, LB, VS, and others), using controlled terminology for variable names, value-level metadata, and the submission-ready SAS Transport (XPT) format.
+\item
+  \textbf{ADaM} transforms SDTM into analysis-ready datasets with derived variables, population flags, and imputed values. It defines three structural types: ADSL (one record per subject), the Basic Data Structure, BDS (one record per subject per parameter per timepoint), and the Occurrence Data Structure, OCCDS (one record per occurrence, such as one adverse event).
+\end{itemize}
+
+ADSL is the foundational ADaM dataset: every other ADaM dataset references it for subject-level attributes (demographics, treatment assignments, population flags). This dependency chain is the structural constraint our framework turns to its advantage.
+
+\subsection{Synthetic Data Generation Approaches}\label{sec:synthetic-data-generation-approaches}
+
+Synthetic data generation ranges from domain-specific simulation (Barse et al. 2002; Templ et al. 2017) to fully generative deep learning (Beaulieu-Jones et al. 2019; Torkzadehmahani et al. 2020). In clinical contexts, Beaulieu-Jones et al. (Beaulieu-Jones et al. 2019) applied deep learning with differential privacy to electronic health records, and Chen et al. (Chen et al. 2021) surveyed synthetic-data use in medical machine learning. Three reviews of the healthcare synthetic-data literature document both the field's promise and its open validation problem: Gonzales et al. (Gonzales et al. 2023) trace the growing use of synthetic health data for software testing, research, and education; Hernandez et al. (Hernandez et al. 2022), systematically reviewing tabular health-record generation, find evaluation practice inconsistent and dominated by internal metrics; and Murtaza et al. (Murtaza et al. 2023) likewise conclude that generator claims need external benchmarks and baselines rather than self-scored quality indices. CDISC-specific generation tooling already exists and must be positioned against honestly: \texttt{random.cdisc.data} (Insightsails 2024) generates random CDISC-conformant SDTM/ADaM datasets and underpins the pharmaverse's testing ecosystem (together with the pharmaverse example data (pharmaverse 2024)); Synthea (Walonoski et al. 2018) synthesizes full patient histories and FHIR output for general health-records use; Lacal's Python pipeline (Lacal 2021) targets CDISC structure directly; and the PHUSE Working Group maintains open-source regulatory tooling. These tools do not use an LLM---but the scientifically relevant question, which this chapter's evaluation design reflects, is not whether a generator uses an LLM; it is whether LLM-based generation adds value \emph{over} such non-LLM generators given the same specification and templates. The comparison reported here is against a knowledge-free floor and a real-reference benchmark; a knowledge-matched non-LLM comparator (for example, \texttt{random.cdisc.data} seeded with the same study specifications) is the head-to-head that remains outstanding, and the dissertation does not claim superiority over these tools on the present evidence.
+
+This chapter is written to the standard those reviews demand. Rather than asking the reader to trust a composite score, the evaluation below supplies the evidence directly: a knowledge-free naive baseline as the empirical floor, the public CDISC Pilot reference study (CDISC 2013) as the external benchmark whose self-similarity defines the ceiling, distributional validation against the executed generators' own design laws, and a row-level audit of derivation identities and correlation structure.
+
+\subsection{Model Context Protocol (MCP)}\label{sec:model-context-protocol-mcp}
+
+The Model Context Protocol (MCP) (Anthropic 2024) standardizes how LLMs interact with external tools and data sources. Under its client--server architecture, a model discovers available tools, invokes them with structured parameters, and receives typed results. MCP matters here for a concrete reason: the 200,000+ MedDRA terms cannot fit in a context window, so query-time retrieval of exactly the terms a generation task needs is the only practical route to accurate coding.
+
+\subsection{LLM-Powered Data Generation}\label{sec:llm-powered-data-generation}
+
+Borisov et al. (Borisov et al. 2023) fine-tuned large language models to generate realistic tabular data but supplied no domain-knowledge transfer and no medical-dictionary integration. Our framework supplies both, adding Skills-based expertise transfer, MCP-mediated vocabulary access, and a conformance-gated evaluation instrument for systematic assessment.
+
+\section{Methods}\label{sec:methods-2}
+
+\subsection{Design Philosophy: Modular Knowledge Architecture}\label{sec:design-philosophy-modular-knowledge-architecture}\label{X39a14889dd345910492f32f8d815a6a297fb695}
+
+The framework rests on a single design claim, stated here once and relied on throughout: standard-compliant data generation requires three distinct kinds of knowledge, and matching each to its own delivery mechanism is what lets a modular architecture \emph{structurally guarantee} cross-dataset consistency rather than merely test for it. The three kinds are:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  \textbf{Structural Knowledge} (``what to generate''): variable definitions, derivation rules, dataset structures---static knowledge defining the standard. \emph{Delivery}: Skills specification.
+\item
+  \textbf{Vocabulary Knowledge} (``what values are valid''): controlled terminology, medical dictionaries, codelists---dynamic knowledge queried at generation time. \emph{Delivery}: MCP server.
+\item
+  \textbf{Relationship Knowledge} (``how elements connect''): both \emph{within-dataset} relationships (derivation identities such as TRTDURD = TRTEDT \(-\) TRTSDT + 1 and CHG = AVAL \(-\) BASE; distributional forms such as AGE following a truncated normal on {[}18, 85{]}) and \emph{between-dataset} relationships (e.g., every ADAE.USUBJID must exist in ADSL). \emph{Delivery}: Skills specification plus ADSL-first generation order.
+\end{enumerate}
+
+\textbf{Continuous and derived numeric variables}. One point in this decomposition deserves emphasis, because it distinguishes the framework from naive ``LLM writes the CSV'' approaches: numeric values are not sampled by the LLM token by token. The LLM writes executable Python in which continuous variables are drawn from named parametric distributions (AGE \(\sim\) truncated \(\mathcal{N}(55,12)\) on {[}18, 85{]}; treatment duration \(\sim\) \(\mathcal{N}(84,7)\) days), laboratory and vital-sign parameters come from parameter-specific clinical-range specifications with visit scheduling, and every derived variable (BASE, CHG, TRTDURD) is computed deterministically in code. Relationship knowledge therefore now explicitly includes distribution families and derivation rules---and because those derivations live in code rather than in the model's latent space, the derivation identities are machine-checkable afterward, row by row (Section~\hyperref[dataset-level-validation]{4.4.5}).
+
+This decomposition yields the three-component architecture: \textbf{Skills} encode structural and relationship knowledge, \textbf{MCP} provides queryable vocabulary access, and \textbf{Templates} encode structural rules from the official Implementation Guides.
+
+\subsection{Framework Architecture}\label{sec:framework-architecture}
+
+The core workflow runs: Study Specification \(\rightarrow\) Skills + MCP \(\rightarrow\) LLM \(\rightarrow\) Generated Code \(\rightarrow\) Synthetic Dataset.
+
+\subsubsection{Skills Framework}\label{sec:skills-framework}
+
+The 376-line SKILL.md specification transfers CDISC domain expertise to the LLM across six knowledge categories:
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(396.349pt - 2\tabcolsep) * \real{0.2787}}
+  >{\raggedright\arraybackslash}p{(396.349pt - 2\tabcolsep) * \real{0.7213}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Knowledge Category
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Key Elements
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Structural Patterns & ADSL: 1 rec/subject; BDS: 1 rec/param/visit \\
+Code Patterns & Faker + NumPy (Age \textasciitilde{} \(\mathcal{N}(55,12)\)) \\
+Generation Order & ADSL \(\rightarrow\) BDS \(\rightarrow\) OCCDS chain \\
+Variable Derivations & 25+ rules (AGEGR1, CHG, TRTDURD, etc.) \\
+MCP Integration & Query patterns for dictionary access \\
+Validation Rules & Date ordering, value ranges, referential integrity \\
+\end{longtable}
+}
+
+The specification reads as a teaching document rather than a reference card: it states \emph{why} each pattern is required---``ADSL must be generated first because all other datasets inherit subject-level attributes''---not merely \emph{what} to produce. Explaining the rationale is what lets the LLM generalize past the worked examples to study configurations it has not seen. Figure~\hyperref[fig:skill-excerpt]{4.1} shows the specification's header as released.
+
+\begin{figure}[htbp]
+\begin{Verbatim}[fontsize=\normalsize,baselinestretch=1.552]
+---
+name: cdisc-synthetic-data
+description: Generate high-quality synthetic CDISC ADaM datasets using
+  medical dictionaries (MedDRA, WHODrug, CDISC CT), CDISC standards,
+  and Faker code patterns. Use when creating test data for clinical
+  trials that must comply with CDISC ADaM specifications.
+compatibility: Requires MCP servers for medical dictionaries and
+  code repository access
+mcp_servers:
+  - medical-dictionaries
+  - code-repository
+version: 1.0.0
+---
+\end{Verbatim}
+\caption{The header of the released SKILL.md specification (excerpted from the 376-line file in the \texttt{skills/cdisc-synthetic-data/} directory of the public repository; the author/license/tags block is omitted and two long lines are re-wrapped for display). The header is the machine-readable contract---what the skill is for and which MCP servers it expects---while the body teaches the six knowledge categories of the six-category table above: structural patterns, code patterns, generation order, derivation rules, MCP query patterns, and validation rules. This is what ``externalizing domain knowledge'' concretely looks like: a version-controlled text file, not a trained model.}\label{fig:n4.1}\label{fig:skill-excerpt}
+\end{figure}
+
+\subsubsection{MCP Server Integration}\label{sec:mcp-server-integration}
+
+Two specialized MCP servers expose seven tool endpoints.
+
+\textbf{Medical Dictionary Server} (TypeScript), four endpoints for real-time dictionary access:
+
+\begin{itemize}
+\item
+  \texttt{get\_meddra\_term}: adverse-event terms by System Organ Class (SOC) and Preferred Term (PT), over 200,000+ MedDRA terms;
+\item
+  \texttt{validate\_hierarchy}: PT--SOC hierarchy validation for correct MedDRA coding;
+\item
+  \texttt{get\_whodrug\_med}: medication lookup by ATC classification and indication;
+\item
+  \texttt{get\_codelist}: CDISC controlled terminology (SEX, RACE, LBTESTCD, etc.).
+\end{itemize}
+
+\textbf{CDISC CORE Server} (Python), three endpoints for rule validation:
+
+\begin{itemize}
+\item
+  \texttt{cdisc\_core\_validate}: ADaM/SDTM rule validation against generated datasets;
+\item
+  \texttt{list\_rules}: available validation rules by standard version;
+\item
+  \texttt{list\_standards}: supported CDISC standard versions.
+\end{itemize}
+
+Integration proceeds in three stages: \textbf{Skills teaching} transfers domain knowledge from SKILL.md to the LLM; \textbf{MCP query} lets the LLM retrieve dictionary terms for accurate coding during code generation; and \textbf{code generation} produces executable Python that embeds the queried terms with the correct relationships. Figure~\hyperref[fig:jscdm-mcp]{4.2} shows this Skills-plus-MCP generation sequence end to end.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{media/figure_4-2.png}
+\caption{Skills-plus-MCP generation sequence. Domain knowledge is transferred from SKILL.md files to the model, the model queries the MedDRA/WHODrug and CDISC CORE endpoints for authoritative terms, and code generation emits executable Python embedding those terms with correct relationships.}\label{fig:n4.2}\label{fig:jscdm-mcp}
+\end{figure}
+
+\begin{figure}[htbp]
+\begin{Verbatim}[fontsize=\normalsize,baselinestretch=1.552]
+Tool:   medical_dict_get_meddra_term
+Input:  {"soc": "Gastrointestinal disorders", "limit": 5}
+Output: {
+  "terms": [
+    {"preferred_term": "Nausea",   "pt_code": "10028813",
+     "soc_name": "Gastrointestinal disorders"},
+    {"preferred_term": "Vomiting", "pt_code": "10047700",
+     "soc_name": "Gastrointestinal disorders"}
+  ]
+}
+\end{Verbatim}
+\caption{One MCP tool call and its typed response (the documented interface example from the revised manuscript's supplement, Section~S3.1). The generator asks the medical-dictionary server for MedDRA Preferred Terms within a System Organ Class and receives coded terms it can embed in the adverse-event generator---this is how a 200,000-term vocabulary is used accurately without ever entering the model's context window.}\label{fig:n4.3}
+\end{figure}
+
+\subsubsection{Implementation Guide Templates}\label{sec:implementation-guide-templates}
+
+IG templates encode the structural rules of ADaM IG v1.3 and SDTM IG v3.4 as reference patterns:
+
+\begin{itemize}
+\item
+  \textbf{ADSL template}: 25+ variables with derivation order, population-flag logic, and date-imputation rules;
+\item
+  \textbf{BDS template}: parameter--value structure with visit scheduling and change-from-baseline derivation;
+\item
+  \textbf{OCCDS template}: occurrence structure with temporal sequencing and severity classification;
+\item
+  \textbf{Cross-dataset relationship management}: USUBJID inheritance, temporal-alignment constraints, treatment-value propagation.
+\end{itemize}
+
+\subsubsection{LLM Code Generation and Provenance}\label{sec:llm-code-generation-and-provenance}\label{llm-code-generation-provenance}
+
+All generator code in the evaluation campaign was written by a single model: the DeepSeek API (requested model \texttt{deepseek-chat}, served as \textbf{DeepSeek-V4-Flash} in non-thinking mode; no OpenAI or GPT model was used; Zhipu GLM was configured as a secondary provider but served no campaign generator), queried at \textbf{temperature 0.0}. Determinism is enforced at two levels. First, code generation is cached by the SHA-256 hash of the exact system-plus-user prompt: an identical prompt returns the previously generated code without a further API call, so the same generator serves every seed and every rerun. \emph{This caching has an inferential consequence that must be stated plainly: the three (and fifteen) replicate seeds vary only the random-number stream, not the LLM. The effective sample of independent LLM generations is} \(n = 1\) \emph{per study} \(\times\) \emph{dataset, so the seed replication quantifies execution stochasticity, not generation stochasticity---reading seed-level intervals as LLM-level intervals would be pseudoreplication, and independent LLM generations (ideally across more than one model) are the replication the design still lacks.} Second, the generated code itself uses a fixed study epoch (\texttt{date(2024,\ 1,\ 1)} in place of \texttt{date.today()}) and explicit per-seed random initialization, so executing a cached generator with the same seed produces byte-identical datasets across calendar days and machines. Every generator is committed to the public repository together with a per-generator provenance file recording its code SHA-256 prefix, so each reported number traces to a specific, inspectable source file. The released bundle contains \textbf{15 generators}: three study configurations \(\times\) five ADaM datasets (ADSL, ADLB, ADVS, ADAE, ADCM).
+
+The end-to-end pipeline has six steps: (1)~\textbf{Excel study specification} (arms, subject counts, visit schedule) is authored by the analyst; (2)~\textbf{specification extraction} parses the workbook into a structured study configuration; (3)~\textbf{IG template merge} combines the configuration with the ADaM/SDTM IG reference patterns; (4)~\textbf{LLM code generation} produces one executable Python generator per dataset, with Skills-transferred domain knowledge and MCP-queried terminology; (5)~\textbf{deterministic execution} runs the cached code under the requested seed; (6)~\textbf{validation and output} applies the evaluation instrument of Section~\hyperref[evaluation-framework]{4.3.3} and writes the datasets with their evaluation reports.
+
+The provenance record is complete enough to include the process's failures, and we report one deliberately. During the STUDY2 regeneration, the first DeepSeek-V4-Flash response for the ADAE generator was non-compilable (invalid syntax at line 1); the harness \emph{rejected} it rather than caching it, and the retry produced a valid generator (SHA-256 prefix \texttt{5900777eaf0d}) that served all STUDY2 seeds. The incident is documented in the repository's summary alongside the per-study SHA-256 table. We flag it here for two reasons: it shows the provenance trail records rejections, not only successes; and it quantifies, albeit anecdotally, why a validation gate downstream of an LLM is not optional.
+
+\subsubsection{Dual Relationship Guarantee}\label{sec:dual-relationship-guarantee}\label{dual-relationship-guarantee}
+
+The framework handles both relationship types explicitly.
+
+\textbf{Within-dataset relationships}: derivation order (AGE \(\rightarrow\) AGEGR1 at the specification level), temporal constraints (TRTSDT \(\leq\) TRTEDT), categorical mappings (SEXN from SEX), and computational derivations (CHG = AVAL \(-\) BASE).
+
+\textbf{Between-dataset relationships}: referential integrity (every ADAE.USUBJID must exist in ADSL), temporal alignment (AE start dates within the treatment period), and value propagation (treatment assignments flowing from ADSL to all downstream datasets).
+
+The \textbf{ADSL-first generation chain} is the mechanism behind the between-dataset guarantee: by mandating ADSL before any other dataset, every downstream dataset inherits subject identifiers, treatment assignments, and temporal boundaries from one authoritative source, so referential integrity holds by construction. Not every spec-level derivation is instantiated by every generator---the AGEGR1 banding, for example, remains a Skills-taught specification rule that the current generators do not materialize as a column (Section~\hyperref[dataset-level-validation]{4.4.5}).
+
+\subsection{Evaluation Framework}\label{sec:evaluation-framework}\label{evaluation-framework}
+
+The evaluation instrument has two strictly separated parts: a \textbf{conformance gate} of four hard pass/fail checks, and \textbf{fidelity scores} that are continuous quality signals. The design rationale is deliberate. Structural conformance in a regulated domain is binary---a dataset either preserves subject uniqueness, chronology, and referential integrity or it does not---so those properties are gated, not graded. Distributional quality, by contrast, is a matter of degree and is reported on continuous scales against two empirical anchors: a knowledge-free naive baseline (the floor) and the public CDISC Pilot study evaluated against itself (the ceiling, \(F_{\text{similarity}} = 1.000\)). An earlier version of this chapter used a twelve-metric weighted composite with verbal rating bands; that instrument is superseded and withdrawn, because a weighted average can mask a single structural failure that the gate is designed to catch.
+
+\subsubsection{Conformance Gate}\label{sec:conformance-gate}
+
+Four checks gate every dataset bundle; each is defined by what failure it detects:
+
+\begin{itemize}
+\item
+  \textbf{Record Uniqueness} (detects duplicate subject records in ADSL): \(RU = |\text{unique}(USUBJID)|/N_{\text{ADSL}}\), required \(= 1.0\).
+\item
+  \textbf{Temporal Sequence} (detects reversed event dates): \(TS = 1 - \frac{|\{ AENDT < ASTDT\}|}{|\{\text{dated OCCDS events}\}|}\), required \(\geq 0.995\).
+\item
+  \textbf{Subject Consistency} (detects referential-integrity violations): \(SC = {mean}_{d}\,|USUBJID_{d} \cap USUBJID_{\text{ADSL}}|/|USUBJID_{d}|\) over child datasets \(d\), required \(\geq 0.995\).
+\item
+  \textbf{Value Consistency} (detects treatment-value mismatch): \(VC\) = fraction of child-dataset records whose TRT01P equals that subject's ADSL TRT01P, required \(\geq 0.90\).
+\end{itemize}
+
+The gate is pass/fail by construction: falling below any one of the four thresholds fails the dataset. This is the only defensible posture in a domain with life-and-death consequences---a single referential-integrity break invalidates an analysis dataset regardless of how realistic its marginals are. Two structural-looking metrics are deliberately \emph{not} in the gate: visit duplication (VP) and in-window event rates (TA) are not universal invariants, because real regulatory data legitimately contains repeat visits and screening or follow-up events outside the treatment window. The gate therefore holds only checks that both a correct generator and real regulatory data satisfy---verified below by evaluating the real CDISC Pilot, which passes 4/4.
+
+\subsubsection{Fidelity Scores}\label{sec:fidelity-scores}\label{fidelity-scores}
+
+\textbf{Construction fidelity} \(F_{\text{construct}} = mean(DP,TP,PV,AV,VP,TA)\) aggregates six construction-sensitive components:
+
+\begin{itemize}
+\item
+  \textbf{Demographic Pattern} (detects collapsed or implausible demographic marginals): \(DP\) = mean of the AGE-in-{[}18,100{]} rate and, for each of SEX/RACE/ETHNIC, \(1 - \max(0,p_{\max} - 0.7)\), where \(p_{\max}\) is the largest category proportion.
+\item
+  \textbf{Treatment Pattern} (detects missing arms or planned/actual treatment divergence): \(TP = \min(1,n_{\text{arms,obs}}/n_{\text{arms,cfg}}) \times \Pr(TRT01P = TRT01A)\).
+\item
+  \textbf{Parameter-Value Validity} (detects clinically impossible values): \(PV\) = fraction of AVAL within fixed physiological bounds per PARAMCD.
+\item
+  \textbf{Analysis Variable Consistency} (detects a broken derivation identity): \(AV\) = fraction of BDS rows with \(|CHG - (AVAL - BASE)| \leq 0.011\) (absolute tolerance, relative tolerance \(10^{- 3}\)); rows missing any of the three variables score zero rather than being skipped.
+\item
+  \textbf{Visit Pattern} (detects duplicated visits): \(VP = 1 -\) duplicate rate over (USUBJID, PARAMCD, VISITNUM).
+\item
+  \textbf{Temporal Alignment} (detects events outside the treatment window): \(TA\) = fraction of dated child-dataset records whose date falls within the subject's \(\lbrack TRTSDT,TRTEDT\rbrack\).
+\end{itemize}
+
+Two properties of \(F_{\text{construct}}\) must be stated before the scores are met. What it measures is whether the data are built the way the specification requires---correct arms, plausible demographic marginals, physiologically possible values, intact derivation identities, clean visit structure, in-window events; the six components were chosen because each fails under a distinct, known construction failure mode of LLM-written generators, and each is computable deterministically from the dataset alone. What it deliberately does \emph{not} measure is distributional realism against a real population---that is \(F_{\text{similarity}}\)'s job, and the saturation disclosure in the Results (four of six components at ceiling in every run) is why the composite must be read as a construction index, not a graded quality score---and it says nothing about downstream utility, which the limitations name as untested.
+
+\textbf{Similarity fidelity} \(F_{\text{similarity}} = mean(SIM,SE_{\text{ref}})\) measures distributional similarity to an external reference---here the public CDISC Pilot study (CDISCPILOT01). \(SIM\) is the mean of: \(1 - KS\) on AGE; \(1 - JS\) on SEX and RACE after CDISC controlled-terminology case normalization; \(1 - KS\) on AVAL per shared PARAMCD in ADLB and ADVS; and arm-\emph{structure} similarity \(1 - |a_{\text{syn}} - a_{\text{ref}}|/\max(a_{\text{syn}},a_{\text{ref}})\), where \(a\) is the number of treatment arms (literal arm labels are not compared, because generic labels such as ``Active Treatment'' versus compound-specific labels such as ``Xanomeline Low Dose'' encode a naming convention, not a quality difference). \(KS\) denotes the two-sample Kolmogorov--Smirnov statistic and \(JS\) the Jensen--Shannon distance. Both are standard, assumption-light distance devices, and each is matched to its variable type: the two-sample KS statistic is the largest vertical gap between two empirical cumulative distribution functions---distribution-free and sensitive to any kind of distributional difference, which suits continuous variables such as AGE and AVAL---while the Jensen--Shannon distance is a bounded, symmetric divergence between categorical distributions that, unlike the Kullback--Leibler divergence, remains finite when one side assigns a category zero probability, which suits controlled-terminology variables such as SEX and RACE. \(SE_{\text{ref}} = 1 - KS\) compares the per-subject adverse-event event-count distributions of synthetic and reference data, each computed over its own full ADSL subject universe with zero-event subjects included.
+
+One quantity is measured but deliberately \emph{excluded} from \(F_{\text{similarity}}\): the AE-term distribution similarity \(ED_{\text{ref,AE}} = 1 - JS\) between the synthetic and Pilot AEDECOD marginals. The Pilot is a xanomeline transdermal-patch trial in mild-to-moderate Alzheimer's disease carrying 242 MedDRA Preferred Terms, while the synthetic generators draw from a generic 15-term AE pool whose vocabulary has zero overlap with the Pilot's, so \(ED_{\text{ref,AE}}\) (\(\approx 0.167\) for every synthetic study) is a therapeutic-area mismatch signal, not a quality defect; it is reported separately for transparency.
+
+\subsubsection{Interpretation Discipline}\label{sec:interpretation-discipline}
+
+The fidelity scores carry no verbal ``acceptable'' bands. They are continuous QA signals interpreted against the two empirical anchors---the naive-baseline floor and the Pilot self-similarity ceiling of 1.000---and are reported with the observed range across the replicate seeds rather than confidence intervals---a percentile bootstrap over three replicates cannot support a coverage claim. No score certifies fitness for any regulatory purpose, and none is intended to: the framework's output remains inside a human-supervised development and validation workflow, consistent with the risk-based thinking of GAMP 5 (International Society for Pharmaceutical Engineering 2008), in which the gate automates the checks that must never fail and the fidelity scores inform, but do not replace, qualified human review.
+
+\subsection{Analysis Choices and Rationale}\label{sec:analysis-choices-and-rationale-2}
+
+Table~\hyperref[tab:analysis-choices-p3]{4.1} consolidates the devices used in this chapter's evaluation instrument, on the same terms as the corresponding tables in Chapters~\hyperref[paper-one]{2} and \hyperref[paper-two]{3}. The chapter's inferential posture in one sentence: structural properties are gated deterministically because they are not matters of degree; distributional questions are answered with distance measures reported as effect sizes against two empirical anchors, with no hypothesis tests against the external reference, because the synthetic studies and the Pilot differ by design; and with three replicate seeds and one LLM, observed ranges replace confidence intervals everywhere.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.3000}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.2500}}@{}}
+\caption{Analysis choices and rationale for this chapter. Structural properties are gated deterministically; distributional questions are reported as anchored effect sizes without hypothesis tests against the external reference; observed ranges replace confidence intervals throughout. Each device is also justified in plain language at its first use in the text.}\label{tab:n4.1}\label{tab:analysis-choices-p3}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Device}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Question it answers}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Why this device}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Key assumption / limitation}
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Device}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Question it answers}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Why this device}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\textbf{Key assumption / limitation}
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Conformance gate (RU/TS/SC/VC) & Do the must-never-fail structural invariants hold? & Binary gate: structural conformance in a regulated domain is not a matter of degree & Thresholds are author-set (disclosed); certifies structure, not realism or utility \\
+\(F_{\text{construct}}\) (DP/TP/PV/AV/VP/TA) & Are the data built as the specification requires? & Six deterministic components, one per known construction failure mode of LLM generators & Saturated (4/6 at ceiling): a construction index, not a graded quality score \\
+\(F_{\text{similarity}}\)\hspace{0pt} & How close are the marginals to the Pilot reference? & Anchored between the naive-baseline floor and the Pilot self-similarity ceiling (1.000) & Single-study, single-therapeutic-area reference; the margin over baseline is small (0.68 vs.~0.651) \\
+Two-sample KS statistic & Distance between continuous distributions (AGE, AVAL, AE counts) & Distribution-free; sensitive to any distributional difference & Used as an effect size, not a test, against the Pilot (the null is false by design) \\
+Jensen--Shannon distance & Distance between categorical distributions (SEX, RACE) & Bounded, symmetric, and finite with zero-probability cells (unlike KL divergence) & Descriptive; no direct significance interpretation \\
+\(\chi^{2}\) GOF / KS vs.~design-law CDF (Monte-Carlo null) / exact binomial & Does the executed generator follow its own committed design laws? & The null is fixed a priori by the generator's source code, so goodness-of-fit testing is legitimate & Tests self-consistency only, never realism \\
+Observed ranges (not CIs) & How variable are scores across seeds? & Honest at three replicates: a bootstrap over \(n = 3\) cannot support a coverage claim & Ranges, not inferential intervals; seeds share one cached LLM generator (\(n = 1\) pseudoreplication disclosure) \\
+Pearson \(r\) (correlation audit) & Does the dependency structure match the design laws? & Direct check of the relationships the code encodes & Post-baseline rows only; no real-data correlation benchmark (Pilot raw files unavailable) \\
+Derivation-identity audit & Do TRTDURD and CHG identities hold row by row? & Deterministic re-execution and exact per-row check & Covers instantiated identities only (the AGEGR1 gap is disclosed) \\
+& & & \\
+\end{longtable}
+
+\section{Results}\label{sec:results-2}
+
+\subsection{Experimental Setup}\label{sec:experimental-setup}
+
+The evaluation campaign crossed three synthetic study configurations with three replicate seeds: \textbf{STUDY1} (2 arms, 400 subjects), \textbf{STUDY2} (3 arms, 250 subjects), and \textbf{STUDY3} (2 arms, 600 subjects), each generating the five-dataset ADaM bundle (ADSL, ADLB, ADVS, ADAE, ADCM) under seeds 42, 202, and 777. All generators are the 15 provenance-recorded DeepSeek-V4-Flash artifacts of Section~\hyperref[llm-code-generation-provenance]{4.3.2.4}; with the prompt-hash cache warm, the full campaign executes without any API calls, and the fixed epoch makes reruns byte-identical. Two comparators bracket the results. The \textbf{naive baseline} is a knowledge-free Faker-only generator that fills the same schemas with syntactically plausible values but no CDISC semantics---the non-AI-knowledge floor. The \textbf{CDISC Pilot} (CDISCPILOT01 (CDISC 2013); 254 subjects, 3 arms) is the public regulatory reference submission: it anchors \(F_{\text{similarity}}\) and, evaluated against itself, defines the similarity ceiling. Software versions follow the repository's pinned set (pandas 2.3.3, NumPy 1.26.4, SciPy 1.14.1, Faker 37.11.0); the complete pipeline, generators, provenance files, and per-seed evaluation JSONs are public at \url{https://github.com/yanmingyu92/synethetic_data}. Bracketed intervals are the observed range across the three seeds, not confidence intervals; a percentile bootstrap over three replicates cannot support a coverage claim. Figure~\hyperref[fig:side-by-side]{4.4} shows what the generated and reference data look like side by side.
+
+\begin{figure}[htbp]
+\begin{Verbatim}[fontsize=\normalsize,baselinestretch=1.552]
+Reference ADSL (CDISCPilot01, 2 of 254 rows):
+  USUBJID,     AGE,SEX,RACE, TRT01P,             TRTSDT,     TRTEDT,     SAFFL
+  01-701-1015, 63, F,  WHITE,Placebo,            2014-01-02, 2014-07-02, Y
+  01-701-1028, 71, M,  WHITE,Xanomeline High Dose,2013-07-19,2014-01-14, Y
+
+Synthetic ADSL (STUDY1, seed 42, 2 of 400 rows):
+  USUBJID:         STUDY1_0001_001          STUDY1_0001_002
+  AGE / SEX:       48 / F                   64 / F
+  RACE:            Native Hawaiian or       Multiple
+                   Other Pacific Islander
+  TRT01P:          Placebo                  Active Treatment
+  TRTSDT / TRTEDT: 23637 / 23719            23730 / 23822
+  SAFFL:           Y                        Y
+\end{Verbatim}
+\caption{Generated data beside the reference, on the variables the evaluation scores. Top: two records from the CDISCPilot01 reference ADSL (public submission package). Bottom: two records from the STUDY1 synthetic ADSL, produced here by re-executing the released STUDY1 generator \texttt{generate\_adsl.py} (revision tree, generated code, STUDY1) at seed~42---the run is byte-reproducible by design. Two honest differences are visible: the synthetic dates are SAS day-integers rather than ISO strings, and the race categories differ (the uniform-draw realism defect of Section~\hyperref[statistical-validation-jscdm]{4.4.4}). The similarity score \(F_{\text{similarity}}\) quantifies exactly these marginal distributions; the side-by-side is shown so the reader can see what is being scored.}\label{fig:n4.4}\label{fig:side-by-side}
+\end{figure}
+
+\subsection{Conformance Gate and Fidelity: Primary Results}\label{sec:conformance-gate-and-fidelity-primary-results}\label{overall-quality-score}
+
+Table~\hyperref[tab:jscdm-primary]{4.2} reports the primary results.
+
+\begin{table}[htbp]\centering\hutabfont
+\begin{tabular}[]{@{}
+  >{\raggedright\arraybackslash}p{(468pt - 10\tabcolsep) * \real{0.1367}}
+  >{\raggedright\arraybackslash}p{(468pt - 10\tabcolsep) * \real{0.0906}}
+  >{\raggedright\arraybackslash}p{(468pt - 10\tabcolsep) * \real{0.2279}}
+  >{\raggedright\arraybackslash}p{(468pt - 10\tabcolsep) * \real{0.2319}}
+  >{\raggedright\arraybackslash}p{(468pt - 10\tabcolsep) * \real{0.2220}}
+  >{\raggedright\arraybackslash}p{(468pt - 10\tabcolsep) * \real{0.0909}}@{}}
+
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Study
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Gate
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\(F_{\text{construct}}\)\hspace{0pt}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\(F_{\text{similarity}}\)\hspace{0pt}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\(ED_{\text{ref,AE}}\)\hspace{0pt}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+arm struct
+\end{minipage} \\
+\midrule\noalign{}
+
+STUDY1 (2 arms) & 4/4 PASS (3/3 seeds) & 1.0000 {[}1.0000, 1.0000{]} & 0.6754 {[}0.6713, 0.6789{]} & 0.167 & 0.6667 \\
+STUDY2 (3 arms) & 4/4 PASS (3/3 seeds) & 0.9913 {[}0.9893, 0.9933{]} & 0.6851 {[}0.6703, 0.6998{]} & 0.167 & 1.0000 \\
+STUDY3 (2 arms) & 4/4 PASS (3/3 seeds) & 0.9848 {[}0.9822, 0.9861{]} & 0.6739 {[}0.6698, 0.6775{]} & 0.167 & 0.6667 \\
+Naive baseline & FAIL (0/3 seeds) & 0.4619 {[}0.4571, 0.4692{]} & 0.6511 {[}0.6491, 0.6530{]} & 0.167 & 0.6667 \\
+CDISC Pilot (simulated reference) & 4/4 PASS & 0.9248 (point) & 1.0000 (self-ceiling) & 1.000 & 1.0000 \\
+15-seed sweep (all 3 studies) & 45/45 vs.~0/15 & \multicolumn{4}{>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.6571} + 6\tabcolsep}@{}}{%
+deterministic contrast; see text for per-component ranges} \\
+\bottomrule\noalign{}
+\end{tabular}\par\vspace{10pt}
+\caption{Primary results: conformance gate, construction fidelity, and distributional similarity to the CDISC Pilot, per study (mean and \emph{observed range} over seeds 42, 202, 777; the bracketed intervals are ranges, not confidence intervals---a percentile bootstrap over three replicates cannot support a coverage claim, per the revised manuscript). \(ED_{\text{ref,AE}}\) is reported separately from \(F_{\text{similarity}}\) (therapeutic-area caveat, Section~\hyperref[fidelity-scores]{4.3.3.2}).}\label{tab:n4.2}\label{tab:jscdm-primary}
+\end{table}
+
+
+Four readings matter. \textbf{First, the gate is the discriminative structural signal.} Every synthetic study passes all four checks on all three seeds (gate pass rate 1.0), and the naive baseline fails on all three seeds (pass rate 0.0): filling the same schemas without CDISC knowledge produces datasets with reversed event dates, orphan subjects, and mismatched treatment values. The CDISC Pilot (a publicly released \emph{simulated} reference submission, not real patient data) also passes 4/4, confirming that the gate encodes invariants real regulatory-style data satisfies rather than generator-specific artifacts. Over the wider released sweep of fifteen seeds per condition (45 framework runs, 15 baseline runs), the gate outcome separates completely, 45/45 versus 0/15; because these runs are re-executions of fixed generators under author-chosen seeds, we report this as a \emph{deterministic contrast} rather than as a passed statistical test. On the graded construction components the framework and baseline ranges do not overlap (AV, VP, TA, TP, PV all separate), but two layers do not: \(F_{\text{similarity}}\) ranges overlap at the boundary ({[}0.656, 0.700{]} framework versus {[}0.630, 0.656{]} baseline), and demographic plausibility (DP) does not discriminate at all (1.000 for both). \textbf{Second, construction fidelity separates knowledge from no knowledge---but is largely saturated.} The three LLM-knowledge studies score \(F_{\text{construct}} \approx 0.98\), against \(0.4619\) for the naive baseline---a gap far wider than any seed-to-seed variation. However, four of the six components (DP, PV, VP, TA) return exactly 1.000 in every one of the 45 framework runs, so the composite is \emph{saturated} and must be read as a construction index, not a graded quality score; only TP and AV carry variance across designs (Study~3's AV \(= 0.953\), where its generated ADLB code stores AVAL and BASE at different rounding precision, accounts for that study's 0.985). The Pilot's construction score (0.9248) sits \emph{below} the synthetic studies, and this inversion must be read as a property of the index, not a superiority claim: real regulatory data legitimately contains repeat visits (\(VP = 0.739\)) and out-of-window or follow-up events (\(TA = 0.925\)) that these components penalize, and DP penalizes category concentration that a real protocol legitimately produces (the Pilot is 90.6\% WHITE)---an index on which a real reference scores below synthetic data is measuring regularity, not quality. \textbf{Third, similarity to the external benchmark is real but bounded, and the margin over the baseline is small.} The synthetic studies reach \(F_{\text{similarity}} \approx 0.67\)--\(0.69\) against the Pilot's self-similarity ceiling of 1.0000 (an algebraic identity of the distance-based index on identical inputs---an implementation sanity check, not a quality claim), with the three-arm STUDY2---matching the Pilot's arm structure---scoring highest. Critically, the naive baseline scores 0.6511 on \(F_{\text{similarity}}\) alone, close to the LLM studies: the framework's demonstrated advantage is \emph{structural, not distributional realism}, and the realism margin (roughly 0.02--0.03 over a knowledge-free generator) is reported as a finding rather than a strength---the dominant contributor to the residual gap being the generators' uniform race draw (Section~\hyperref[statistical-validation-jscdm]{4.4.4}, JS distance 0.738). Similarity metrics without the gate are insufficient; the two-part instrument exists precisely because each part catches failures the other cannot see. Figure~\hyperref[fig:jscdm-q]{4.5} visualizes all four quantities; Figure~\hyperref[fig:jscdm-datasets]{4.6} compares the two fidelity scores across study designs against the Pilot reference lines.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{media/figure_4-5.png}
+\caption{Primary results across the three synthetic studies, the naive baseline, and the CDISC Pilot. (a) Conformance gate outcome; (b) construction fidelity \(F_{\text{construct}}\); (c) distributional similarity to the Pilot \(F_{\text{similarity}}\); (d) AE-term similarity \(ED_{\text{ref,AE}}\), reported separately from \(F_{\text{similarity}}\) because the Pilot's therapeutic-area-specific vocabulary (242 MedDRA Preferred Terms versus a generic 15-term pool) makes it a mismatch signal rather than a quality measure. Error bars: the observed range across seeds 42, 202, 777 (not confidence intervals; with three replicates the bootstrap interval and the range coincide at this precision).}\label{fig:n4.5}\label{fig:jscdm-q}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{media/figure_4-6.png}
+\caption{Construction fidelity and Pilot-referenced similarity by study design (means over seeds 42, 202, 777; error bars: observed range across the three seeds, not confidence intervals). Dashed line: the CDISC Pilot's \(F_{\text{construct}}\) (0.925), lowered by legitimate repeat visits and out-of-window events---the index measures regularity, not quality; dotted line: the Pilot-vs-Pilot similarity ceiling (1.000), an implementation sanity check rather than a quality claim.}\label{fig:n4.6}\label{fig:jscdm-datasets}
+\end{figure}
+
+\subsection{Detailed Metric Analysis}\label{sec:detailed-metric-analysis}
+
+Table~\hyperref[tab:jscdm-metrics]{4.3} disaggregates the headline scores into the gate checks and the similarity components.
+
+\begin{table}[htbp]\centering\hutabfont
+\begin{tabular}[]{@{}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.2648}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.2451}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.2451}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.2451}}@{}}
+
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Metric
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+STUDY1
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+STUDY2
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+STUDY3
+\end{minipage} \\
+\midrule\noalign{}
+
+RU (record uniqueness) & 1.000 \(\pm\) 0.000 & 1.000 \(\pm\) 0.000 & 1.000 \(\pm\) 0.000 \\
+TS (temporal sequence) & 1.000 \(\pm\) 0.000 & 1.000 \(\pm\) 0.000 & 1.000 \(\pm\) 0.000 \\
+SC (subject consistency) & 1.000 \(\pm\) 0.000 & 1.000 \(\pm\) 0.000 & 1.000 \(\pm\) 0.000 \\
+VC (value consistency) & 1.000 \(\pm\) 0.000 & 1.000 \(\pm\) 0.000 & 1.000 \(\pm\) 0.000 \\
+\(F_{\text{construct}}\)\hspace{0pt} & 1.0000 \(\pm\) 0.0000 {[}1.0000, 1.0000{]} & 0.9913 \(\pm\) 0.0020 {[}0.9893, 0.9933{]} & 0.9848 \(\pm\) 0.0022 {[}0.9822, 0.9861{]} \\
+\(F_{\text{similarity}}\)\hspace{0pt} & 0.6754 \(\pm\) 0.0039 {[}0.6713, 0.6789{]} & 0.6851 \(\pm\) 0.0147 {[}0.6703, 0.6998{]} & 0.6739 \(\pm\) 0.0039 {[}0.6698, 0.6775{]} \\
+SIM (marginal similarity) & 0.698 (0.696--0.699) & 0.709 (0.707--0.712) & 0.694 (0.690--0.696) \\
+\(SE_{\text{ref}}\) (event burden) & 0.653 (0.647--0.660) & 0.661 (0.629--0.693) & 0.654 (0.649--0.660) \\
+\(ED_{\text{ref,AE}}\) (separate) & 0.167 (constant) & 0.167 (constant) & 0.167 (constant) \\
+arm-structure similarity & 0.6667 (constant) & 1.0000 (constant) & 0.6667 (constant) \\
+\bottomrule\noalign{}
+\end{tabular}\par\vspace{10pt}
+\caption{Metric-level results per study over seeds 42, 202, 777. Gate checks and headline scores: mean \(\pm\) SD {[}observed range across the three seeds, not a confidence interval{]}. Similarity components: mean over seeds with the seed range in parentheses.}\label{tab:n4.3}\label{tab:jscdm-metrics}
+\end{table}
+
+
+The gate checks are exact: subject uniqueness, event chronology, referential integrity, and treatment-value agreement hold without exception on every seed of every study---the ADSL-first chain makes these violations inexpressible rather than merely unlikely (Section~\hyperref[why-modular-knowledge-architecture-works]{4.5.1}). The small shortfalls in \(F_{\text{construct}}\) trace to the treatment-pattern and analysis-variable components dipping below 1.0 on individual seeds (planned-versus-actual treatment agreement and independently rounded change-from-baseline values), not to any structural failure. On the similarity side, STUDY2's wider interval reflects its smaller subject count (250), and its higher mean reflects the arm-structure match to the three-arm Pilot; the event-burden component \(SE_{\text{ref}}\) is the largest single drag on \(F_{\text{similarity}}\) across all three studies, indicating that the synthetic AE process produces a per-subject event-count distribution measurably different from the Alzheimer's-disease Pilot reference's. Figure~\hyperref[fig:jscdm-breakdown]{4.7} shows the six construction components for a representative STUDY1 run, all at or near ceiling.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{media/figure_4-7.png}
+\caption{Construction-fidelity components (DP, TP, PV, AV, VP, TA) for STUDY1, seed 42, a run passing the gate 4/4; the dashed line marks the run's \(F_{\text{construct}}\). Components sit at or near ceiling; residual variation across seeds concentrates in the treatment-pattern and analysis-variable components.}\label{fig:n4.7}\label{fig:jscdm-breakdown}
+\end{figure}
+
+\subsection{Statistical Validation}\label{sec:statistical-validation}\label{statistical-validation-jscdm}
+
+Statistical validation was conducted in two strictly separated layers, because the two comparisons have different inferential standing.
+
+\textbf{Layer 1: specification conformance (hypothesis tests, well-posed).} The executed generators were tested against the distribution laws their own committed source code specifies, where the null is fixed a priori and goodness-of-fit testing is legitimate. The STUDY1 age law, for example, is \texttt{int(clip(N(55,\ 12),\ 18,\ 85))}---a discretized, clamped law with exact mean 54.48 and SD 11.93, \emph{not} the continuous \(\mathcal{N}(55,12)\); testing against the unclamped normal instead would reject purely as an artifact of the mis-specified null (on seed 42 that wrong null yields KS \(= 0.079\), \(p = 0.013\), a spurious rejection no correct generator can avoid, since the discretization distance is built into \texttt{int(clip(}\(\cdot\)\texttt{))}). Table~\hyperref[tab:jscdm-gof]{4.4} reports the conformance tests per seed. Treatment allocation is deliberately not tested: the generators use fixed-ratio permuted-block randomization, under which marginal arm counts are constant and a goodness-of-fit test returns \(\chi^{2} = 0\) with probability one---exact balance is a design property, not a passed test, and the knowledge-free baseline would ``pass'' it equally. For the same reason of inferential hygiene, two comparisons were removed from the reported set: a chi-square of the synthetic-versus-Pilot sex ratio proved seed-unstable (its \(p\)-value straddles \(\alpha = 0.05\) across seeds: 0.136, 0.047, 0.291), and any verdict convention that equates ``PASS'' with failing to reject the null amounts to accepting the null.
+
+\begin{table}[htbp]\centering\hutabfont
+\begin{tabular}[]{@{}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.4120}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.1960}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.1960}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.1960}}@{}}
+
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Test
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Seed 42
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Seed 202
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Seed 777
+\end{minipage} \\
+\midrule\noalign{}
+
+\(\chi^{2}\) GOF, AGE strata vs.~design law (dof 2) & 0.074 (\(p = 0.964\)) & 0.791 (\(p = 0.673\)) & 0.431 (\(p = 0.806\)) \\
+KS vs.~exact design-law CDF (Monte-Carlo null) & \(D = 0.046\) (\(p = 0.729\)) & \(D = 0.034\) (\(p = 0.977\)) & \(D = 0.063\) (\(p = 0.334\)) \\
+Exact binomial, SEX vs.~\(p = 0.5\) & \(p = 1.000\)\hspace{0pt} & \(p = 0.453\)\hspace{0pt} & \(p = 0.516\)\hspace{0pt} \\
+\bottomrule\noalign{}
+\end{tabular}\par\vspace{10pt}
+\caption{Layer-1 specification-conformance tests for STUDY1 (\(n = 400\) subjects per seed): goodness-of-fit of the executed generator against its own design laws. AGE strata: \(<\)65, 65--80, \(>\)80. The KS test compares against the exact design-law CDF with a Monte-Carlo null (20,000 draws), appropriate for lattice-valued data.}\label{tab:n4.4}\label{tab:jscdm-gof}
+\end{table}
+
+
+\textbf{Layer 2: descriptive distance to the CDISC Pilot (effect sizes only).} Against the external reference we report effect sizes with \emph{no} hypothesis tests and \emph{no} pass/fail verdicts: the Pilot is a different therapeutic area (an Alzheimer's-disease trial) with a different target population, so the two-sample null---that synthetic and Pilot data come from one distribution---is false by protocol, and testing it would manufacture meaningless rejections. The observed distances are substantive and interpretable. STUDY1 (seed 42) subjects are much younger than the Pilot's elderly population (mean age 53.9, SD 12.0, versus 75.1, SD 8.2; standardized mean difference \(- 1.97\); KS \(= 0.693\))---an intended design difference, not a defect. The sex-ratio distance is small (JS distance 0.054), while the race-distribution distance is large (JS distance 0.738): the Pilot is 90.6\% WHITE, whereas the synthetic generator samples race \emph{uniformly} over six categories---and this is a defect, not a design choice: no real trial population exhibits a uniform race distribution, so the uniform draw is the single most concrete distributional-realism failure of the current generator prompts and, as the revised manuscript states, the dominant contributor to the residual gap in \(F_{\text{similarity}}\). Arm allocation is not commensurable (2-arm synthetic versus 3-arm reference). These distances feed the similarity components of Section~\hyperref[fidelity-scores]{4.3.3.2}; here they stand as descriptive facts, with the synthetic design choices and the Pilot's population explicitly accounting for them.
+
+\subsection{Dataset-Level Distributional and Relationship Validation}\label{sec:dataset-level-distributional-and-relationship-validation}\label{dataset-level-validation}
+
+Beyond marginals, we audited the dependency structure of the generated data itself, re-executing the committed generators and checking every derivation identity row by row and every correlation against the design law encoded in the generator's source.
+
+\textbf{Exact logical dependencies.} Table~\hyperref[tab:jscdm-exact]{4.5} shows that the derivation identities hold. TRTDURD \(=\) TRTEDT \(-\) TRTSDT \(+\) 1 is exact for 100\% of ADSL subjects in every study and seed (400/400, 250/250, and 600/600 respectively). CHG \(=\) AVAL \(-\) BASE is exact on 100\% of ADVS rows everywhere, and on 79--91\% of ADLB rows; the remaining ADLB deviations are pure independent-rounding artifacts, not algebraic violations---the LLM-generated code rounds AVAL, BASE, and CHG independently (STUDY1 rounds all three to two decimals, maximum deviation 0.01; STUDY3 rounds CHG to zero decimals for 11 of 18 parameters, maximum deviation 0.90, consistent with the combined rounding-error bound). No row in any study or seed violates the identity beyond independent-rounding error. Figure~\hyperref[fig:trtdurd-excerpt]{4.8} shows the derivation as the generator actually implements it.
+
+\begin{figure}[htbp]
+\begin{Verbatim}[fontsize=\normalsize,baselinestretch=1.552]
+# generate_adsl.py (STUDY1), lines 61-66 -- released, provenance-recorded
+trtsdt_date = STUDY_EPOCH + timedelta(days=int(np.random.randint(0, 366)))
+trtedt_date = trtsdt_date + timedelta(days=int(np.random.randint(70, 100)))
+trtsdt = (trtsdt_date - SAS_EPOCH).days
+trtedt = (trtedt_date - SAS_EPOCH).days
+trtdurd = (trtedt - trtsdt) + 1
+\end{Verbatim}
+\caption{The TRTDURD derivation identity in the released LLM-generated STUDY1 generator (five lines, unaltered; SHA-256-pinned in the repository with its provenance file). The last line is the identity TRTDURD = TRTEDT \(-\) TRTSDT \(+ 1\) that the row-level audit checks on every subject: because the derivation lives in deterministic code rather than in model weights, the auditor re-executes the generator and verifies the identity on all 400/400 STUDY1 subjects per seed (STUDY2 250/250, STUDY3 600/600), as Table~\hyperref[tab:jscdm-exact]{4.5} reports.}\label{fig:n4.8}\label{fig:trtdurd-excerpt}
+\end{figure}
+
+\begin{table}[htbp]\centering\hutabfont
+\begin{tabular}[]{@{}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.2106}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.2562}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.1659}}
+  >{\raggedright\arraybackslash}p{(468pt - 6\tabcolsep) * \real{0.3674}}@{}}
+
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Identity
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+STUDY1
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+STUDY2
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+STUDY3
+\end{minipage} \\
+\midrule\noalign{}
+
+ADSL: TRTDURD = TRTEDT \(-\) TRTSDT \(+ 1\) & 100\% (400/400) & 100\% (250/250) & 100\% (600/600) \\
+ADVS: CHG = AVAL \(-\) BASE & 100\% exact (\(n = 14,400\)) & 100\% exact (\(n = 9,000\)) & 100\% exact (\(n = 21,600\)) \\
+ADLB: CHG = AVAL \(-\) BASE & 79\% exact; 100\% within 2-dp rounding (max dev 0.01; \(n = 43,200\)) & 100\% exact (\(n = 22,500\)) & 91\% exact; 100\% within independent-rounding bounds (max dev 0.90; \(n = 54,000\)) \\
+ADSL: AGEGR1 from AGE & not instantiated & not instantiated & not instantiated \\
+\bottomrule\noalign{}
+\end{tabular}\par\vspace{10pt}
+\caption{Row-level audit of derivation identities (all three seeds agree; \(n\) = rows per seed).}\label{tab:n4.5}\label{tab:jscdm-exact}
+\end{table}
+
+
+One honest gap belongs here: \textbf{AGEGR1 is not generated} by the current generators---the released ADSL carries 24 columns and no AGEGR1/AGEGR1N variable---so the banding identity could not be audited. Where this chapter uses AGEGR1 (Introduction; Sections~\hyperref[X39a14889dd345910492f32f8d815a6a297fb695]{4.3.1} and \hyperref[dual-relationship-guarantee]{4.3.2.5}), it appears strictly as a specification-level illustration of a derivation dependency, and nothing in these results should be read as claiming it was instantiated.
+
+\textbf{Correlation structure.} Table~\hyperref[tab:jscdm-corr]{4.6} summarizes the Pearson correlation structure on post-baseline rows (baseline rows excluded, since their CHG is zero by construction). The laboratory data show the strong positive \(r(AVAL,BASE)\) their design laws encode---a subject-level baseline with small post-baseline noise---which is the realistic longitudinal signature of clinical chemistry data: values around \(+ 0.76\) in STUDY1 and around \(+ 0.95\) in STUDY2 and STUDY3, where the specified noise is smaller relative to the parameter range. Vital signs, by contrast, follow an independence pattern: AVAL is drawn independently per record, yielding the theoretically expected \(r(AVAL,BASE) \approx 0\), \(r(AVAL,CHG) \approx + 1/\sqrt{2}\), and \(r(BASE,CHG) \approx - 1/\sqrt{2}\). This is internally consistent with the committed code, but it is a \emph{limited} longitudinal fidelity for vitals---real vital-sign series carry within-subject correlation over visits---and we disclose it as a limitation rather than dress it as realism. Age and treatment duration are uncorrelated (\(r \approx 0\)) in all studies and seeds, as designed: no design law couples them.
+
+\begin{table}[htbp]\centering\hutabfont
+\begin{tabular}[]{@{}
+  >{\raggedright\arraybackslash}p{(468pt - 8\tabcolsep) * \real{0.3216}}
+  >{\raggedright\arraybackslash}p{(468pt - 8\tabcolsep) * \real{0.0812}}
+  >{\raggedright\arraybackslash}p{(468pt - 8\tabcolsep) * \real{0.2032}}
+  >{\raggedright\arraybackslash}p{(468pt - 8\tabcolsep) * \real{0.2032}}
+  >{\raggedright\arraybackslash}p{(468pt - 8\tabcolsep) * \real{0.1908}}@{}}
+
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dataset / parameter
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Study
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\(r(AVAL,BASE)\)\hspace{0pt}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\(r(AVAL,CHG)\)\hspace{0pt}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\(r(BASE,CHG)\)\hspace{0pt}
+\end{minipage} \\
+\midrule\noalign{}
+
+ADVS SYSBP & S1 & \(- 0.004\)\hspace{0pt} & \(+ 0.715\)\hspace{0pt} & \(- 0.701\)\hspace{0pt} \\
+ADVS DIABP & S1 & \(+ 0.009\)\hspace{0pt} & \(+ 0.705\)\hspace{0pt} & \(- 0.703\)\hspace{0pt} \\
+ADVS PULSE & S1 & \(- 0.006\)\hspace{0pt} & \(+ 0.707\)\hspace{0pt} & \(- 0.711\)\hspace{0pt} \\
+ADVS TEMP & S1 & \(+ 0.021\)\hspace{0pt} & \(+ 0.693\)\hspace{0pt} & \(- 0.706\)\hspace{0pt} \\
+ADVS WEIGHT & S1 & \(- 0.008\)\hspace{0pt} & \(+ 0.719\)\hspace{0pt} & \(- 0.701\)\hspace{0pt} \\
+ADVS HEIGHT & S1 & \(+ 0.007\)\hspace{0pt} & \(+ 0.702\)\hspace{0pt} & \(- 0.707\)\hspace{0pt} \\
+ADVS (all six, range) & S2/S3 & \(- 0.024\) to \(+ 0.014\) & \(+ 0.696\) to \(+ 0.716\) & \(- 0.723\) to \(- 0.701\) \\
+ADLB (18 params, range) & S1 & \(+ 0.751\) to \(+ 0.771\) & \(+ 0.387\) to \(+ 0.416\) & \(- 0.299\) to \(- 0.273\) \\
+ADLB (18 params, range) & S2 & \(+ 0.916\) to \(+ 0.950\) & \(+ 0.212\) to \(+ 0.255\) & \(- 0.183\) to \(- 0.068\) \\
+ADLB (18 params, range) & S3 & \(+ 0.912\) to \(+ 0.949\) & \(+ 0.199\) to \(+ 0.255\) & \(- 0.189\) to \(- 0.070\) \\
+ADSL \(r(AGE,TRTDURD)\) & all & \multicolumn{3}{>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.5074} + 4\tabcolsep}@{}}{%
+\(\approx 0\) by design (per-seed range \(- 0.071\) to \(+ 0.116\) across studies)} \\
+\bottomrule\noalign{}
+\end{tabular}\par\vspace{10pt}
+\caption{Correlation structure (post-baseline rows, means over seeds 42, 202, 777). Top block: all six ADVS vital-sign parameters for STUDY1, with the maximum \(|\Delta r|\) across seeds. Bottom block: ranges across all 18 laboratory parameters per study, and ADSL's age--duration correlation.}\label{tab:n4.6}\label{tab:jscdm-corr}
+\end{table}
+
+
+\textbf{Cross-seed stability.} The correlation structure is a stable property of the generators, not seed noise: the median per-parameter max \(|\Delta r|\) across seeds is 0.015--0.031 per study. The single largest deviation (0.187, for STUDY2's \(r(AGE,TRTDURD)\)) occurs on a correlation that is approximately zero on every seed---sampling wiggle around zero, not structural drift.
+
+\textbf{What was not computed.} A synthetic-versus-Pilot \emph{correlation} comparison could not be run: the Pilot's raw ADaM Dataset-JSON files were not locally available to the correlation pipeline, so real-data correlation benchmarks remain future work. Distributional similarity to the Pilot (Section~\hyperref[overall-quality-score]{4.4.2}) \emph{was} computed, against the Pilot's public ADaM datasets; the two statements are distinct and both are needed for an honest account.
+
+\subsection{Performance Benchmarks}\label{sec:performance-benchmarks}
+
+Throughput was benchmarked on the LLM-generated code at 500 subjects (Table~\hyperref[tab:jscdm-throughput]{4.7}). The full five-dataset bundle---74,490 records---generates in 8.73 seconds, an aggregate rate of 8,530 records/second. Per-dataset rates span two orders of magnitude, driven by the generator logic rather than record volume: ADVS, whose records are drawn independently, exceeds 130,000 records/second, while ADCM's per-record medication coding is the slowest at 810 records/second. These figures supersede the single-run throughput numbers reported in the earlier version of this chapter, which were measured under the superseded evaluation campaign. Generation is fast enough to iterate freely during study design: a complete multi-domain study regenerates in seconds, and per-seed reruns are byte-identical, so performance never trades off against reproducibility. The economic reading of this speed is worth stating. The conventional routes to test data are masking or anonymizing real trial data---a governance-heavy path measured in weeks of privacy review and contractual overhead per study (author's reasoned estimate, from the de-identification and data-use-agreement work that accompanies any secondary use of sponsor data)---or hand-writing generator scripts, which is senior-programmer effort on the order of the ADaM-drafting estimate of Section~\hyperref[study-3-adam-validation-pipeline]{3.3.3} (two to five working days per dataset, author's reasoned estimate). At 8.73 seconds per full study, generation cost stops being a scheduling constraint: test data can be regenerated on every design iteration rather than rationed. The real costs sit elsewhere---Skills and template authoring, generator provenance management, and the review of the validation reports---and the honest caveat is the utility-evaluation gap named in Section~\hyperref[limitations-2]{4.5.4}: because downstream utility is untested, these seconds currently buy structurally valid test data of unproven fitness for purpose, so the saving is real but its value is not yet fully established. Figure~\hyperref[fig:jscdm-scale]{4.9} plots the per-dataset rates.
+
+\begin{table}[htbp]\centering\hutabfont
+\begin{tabular}[]{@{}
+  >{\raggedright\arraybackslash}p{(272.6pt - 6\tabcolsep) * \real{0.0957}}
+  >{\raggedright\arraybackslash}p{(272.6pt - 6\tabcolsep) * \real{0.1023}}
+  >{\raggedright\arraybackslash}p{(272.6pt - 6\tabcolsep) * \real{0.1663}}
+  >{\raggedright\arraybackslash}p{(272.6pt - 6\tabcolsep) * \real{0.6358}}@{}}
+
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dataset
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Records
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Time (s)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Records/s
+\end{minipage} \\
+\midrule\noalign{}
+
+ADSL & 500 & 0.1304 & 3,835 \\
+ADLB & 54,000 & 7.4602 & 7,238 \\
+ADVS & 18,000 & 0.1384 & 130,047 \\
+ADAE & 1,204 & 0.0335 & 35,988 \\
+ADCM & 786 & 0.9699 & 810 \\
+\textbf{Total} & \textbf{74,490} & \textbf{8.7324} & \textbf{8,530.3 (aggregate)} \\
+\bottomrule\noalign{}
+\end{tabular}\par\vspace{10pt}
+\caption{Generation throughput of the LLM-generated code, 500 subjects.}\label{tab:n4.7}\label{tab:jscdm-throughput}
+\end{table}
+
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{media/figure_4-9.png}
+\caption{Generation throughput by dataset for the 500-subject benchmark (74,490 records in total). Rates span two orders of magnitude with generator complexity; the full five-dataset bundle completes in seconds.}\label{fig:n4.9}\label{fig:jscdm-scale}
+\end{figure}
+
+\subsection{Component Impact Analysis}\label{sec:component-impact-analysis}
+
+The earlier version of this chapter attributed slices of its composite quality score to individual components (Skills, MCP, IG templates, the ADSL-first chain). That attribution belonged to the superseded twelve-metric instrument and its weighted composite, and it does not survive the instrument's withdrawal: the revised campaign contains no ablation or component-attribution experiment, so no per-component quality claims are made. What the current evidence does support is narrower and, we would argue, stronger: the gate checks RU/TS/SC/VC \(= 1.000\) are structural consequences of the ADSL-first generation order (Section~\hyperref[why-modular-knowledge-architecture-works]{4.5.1}), and the gate's 4/4-versus-0/3 separation between the knowledge architecture and the knowledge-free baseline demonstrates that the transferred knowledge---not the LLM alone---is what makes the output conformant. A controlled ablation of Skills, MCP, and template contributions under the gate-plus-fidelity instrument remains future work.
+
+\section{Discussion}\label{sec:discussion-2}
+
+\subsection{Why Modular Knowledge Architecture Works, and How to Read the Perfect Gate Scores}\label{sec:why-modular-knowledge-architecture-works-and-how-to-read-the-perfect-gate-scores}\label{why-modular-knowledge-architecture-works}
+
+The framework works because each knowledge type meets a delivery mechanism fitted to its demands. \textbf{Skills} carry structural expertise the LLM can internalize and reproduce across new study configurations; at 376 lines the specification fits comfortably in context yet still covers the six knowledge categories CDISC compliance requires. \textbf{MCP} answers the vocabulary-scale problem: embedding all 200,000+ MedDRA terms in context is infeasible, and query-time access supplies exactly the terms a task needs, producing realistic adverse-event coding without context overflow. \textbf{Templates} give the LLM concrete reference structures to adapt rather than invent, which curbs hallucination in structural patterns while leaving room for study-specific customization. The separation lets generated code both ``know'' the rules and reach the dictionaries; and because the derivations are emitted as deterministic code, the row-level audit could verify them exactly---TRTDURD on every subject, CHG within independent-rounding error on every row---rather than sampling-checking them.
+
+The framework's most consequential result, however, requires careful interpretation. The perfect gate scores (\(RU = TS = SC = VC = 1.000\) on every seed of every study) do not say the LLM learned to keep datasets consistent; they say the generation order makes inconsistency impossible to express. Traditional pipelines generate datasets independently and then check for agreement---a detect-and-fix loop that inevitably misses edge cases. The ADSL-first chain removes the failure mode at its root: because every downstream dataset draws its subject identifiers, treatment assignments, and temporal boundaries from a single authoritative ADSL, there is no path by which a mismatch could arise. The gate is therefore a ceiling that holds by construction, not evidence that the model would reconcile conflicting sources if any existed---a distinction that matters when extrapolating to messier inputs. The same logic appears in the Process-DAG architecture of Chapter~\hyperref[paper-one]{2}, where predetermined ordering prevents errors instead of detecting them. What the gate \emph{does} certify is discriminative: the knowledge-free baseline, filling the same schemas without any CDISC knowledge, fails it on every seed. Conformance is a property of the knowledge architecture, and the gate makes that visible without any composite score.
+
+\subsection{Generalizability, Applications, and Connection to Papers 1--2}\label{sec:generalizability-applications-and-connection-to-papers-12}\label{generalizability-and-connection}
+
+The Skills + MCP + Templates architecture is a blueprint for any domain whose synthetic data must follow complex standards. In HL7 FHIR (Fast Healthcare Interoperability Resources), Skills would encode resource profiles and cardinality rules, MCP would expose SNOMED-CT/LOINC terminology, and Templates would define resource structures. In financial reporting under GAAP/IFRS, the same decomposition applies to accounting rules, chart-of-accounts lookups, and financial-statement structures. Complex standards share a common shape---static rules, dynamic vocabularies, and structural patterns---and the framework's value is to separate these concerns so each can be maintained independently.
+
+Closer to home, the framework feeds the other two papers in this dissertation. The CDISC-Bench evaluation substrate of Paper~1 is built on the CDISCPilot01 reference study; the Skills + MCP + IG framework can supply additional, arbitrarily diverse study configurations to broaden that benchmark across therapeutic areas, study designs, and edge cases. The contradiction-injection corpus for Paper~2's CAVE-Onc was produced by RELREC-preserving synthetic-data modification, and this framework can generate the clean baseline datasets and then inject contradiction archetypes systematically for validation testing. More practically, the framework supports earlier software development (realistic test data from the protocol-design stage), statistical-program validation (synthetic data with known properties), analyst training (datasets free of patient-privacy concerns), privacy-preserving collaboration, and regulatory submission testing (CDISC-compliant test data for validating submission pipelines).
+
+\subsection{Ethical Note}\label{sec:ethical-note-2}
+
+Synthetic data generation carries a specific ethical profile that differs from the code-generation and validation work in Papers~1 and 2. Three points warrant explicit statement. \textbf{First}, the framework generates synthetic records from scratch using specified distributions and terminology lookups; it does not derive synthetic data from real patient records, and no real patient data underlie the evaluation reported here. The absence of a derivation step from real records is what allows the output to be shared freely for testing and training, but it also means the output carries no privacy claim in either direction: it is neither privacy-preserving (there is nothing to preserve) nor statistically faithful to any real population. \textbf{Second}, the framework deliberately omits formal differential privacy guarantees. This is acceptable for the use cases enumerated in Section~\hyperref[generalizability-and-connection]{4.5.2} (software development, validation testing, analyst training) but explicitly excludes use cases that draw on real patient populations, and any extension in that direction requires integrating differential privacy or an equivalent formal guarantee before deployment. \textbf{Third}, a generator that can synthesize a complete 74,490-record CDISC-compliant study in under nine seconds is a dual-use technology: the same property that makes its output useful for testing makes it a candidate substrate for fabrication if detached from its provenance metadata. Responsible deployment should tag synthetic-origin artifacts as traceable objects throughout their lifecycle and pair the generator with an organizational policy that defines permissible downstream uses. The framework-level treatment of these issues, including the broader accountability and adoption-equity questions that apply across all three papers, is consolidated in Section~\hyperref[ethics]{5.4}.
+
+\subsection{Limitations}\label{sec:limitations-2}\label{limitations-2}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  \textbf{External reference validation is partial}. Distributional similarity is now evaluated against the external CDISC reference (CDISCPilot01), closing the earlier gap in which no external benchmark existed---but the reference is a single study in a single therapeutic area, and the \emph{correlation-structure} comparison against real data could not be computed because the Pilot's raw Dataset-JSON files were not locally available. Broader reference diversity and real-data correlation benchmarking remain open. \emph{Why present:} CDISCPilot01 is the only public CDISC reference with ADaM ground truth, and its raw Dataset-JSON files were not locally available to the correlation pipeline. \emph{Remediation:} obtain the Pilot's raw records or a second public study and extend the correlation audit. \emph{Threat scope:} bounds distributional conclusions to one therapeutic-area reference; the structural gate results are unaffected. To be explicit about the two roles CDISCPilot01 plays in this dissertation: Paper~1's CDISC-Bench uses it as an evaluation substrate, whereas here it serves as the independent similarity benchmark.
+\item
+  \textbf{No comparative evaluation against state-of-the-art generators}. The naive baseline is a knowledge-free floor, not a competitor: it demonstrates that the knowledge architecture is necessary for conformance, but says nothing about how the framework ranks against existing generators such as pharmaversesdtm (pharmaverse 2024) or Synthea. Head-to-head benchmarking remains future work. \emph{Why present:} a fair comparison against pharmaversesdtm or Synthea requires aligning specifications across generators---a study in itself. \emph{Remediation:} benchmark under a common specification with the gate-plus-fidelity instrument. \emph{Threat scope:} the framework's rank among existing generators is unknown; the necessity of knowledge transfer (the gate separation) is established.
+\item
+  \textbf{Single LLM provider}. All 15 generators were written by DeepSeek-V4-Flash at temperature 0.0. Multi-provider replication---whether other models, given the same Skills and templates, produce equally conformant generators---is untested. \emph{Why present:} campaign cost and the prompt-hash caching design. \emph{Remediation:} regenerate the fifteen generators with two further providers under identical Skills and templates. \emph{Threat scope:} generator quality may vary by provider; the architecture, not the model, carries the chapter's claims.
+\item
+  \textbf{Limited longitudinal fidelity for vital signs}. The ADVS generators draw each record independently, reproducing the theoretically consistent but clinically simplistic independence pattern (\(r(AVAL,BASE) \approx 0\)); real vital-sign series carry within-subject visit-to-visit correlation, which the laboratory generators capture but the vitals generators do not. \emph{Why present:} independent-draw generation was the simplest correct implementation. \emph{Remediation:} add within-subject correlation to the vital-sign design laws. \emph{Threat scope:} affects ADVS realism for correlation-sensitive uses; the derivation identities and gate results are unaffected.
+\item
+  \textbf{Therapeutic-area mismatch in AE vocabulary}. The synthetic adverse-event pool (15 generic terms) cannot match any specific trial's MedDRA vocabulary; \(ED_{\text{ref,AE}} \approx 0.167\) against the Pilot quantifies the mismatch. Study-specific AE vocabularies would require therapeutic-area configuration that the current templates do not yet express. \emph{Why present:} the generic fifteen-term pool is a starting configuration, not a therapeutic-area model. \emph{Remediation:} therapeutic-area vocabularies via the MedDRA MCP endpoint. \emph{Threat scope:} quantified and reported separately as \(ED_{\text{ref,AE}}\); it does not enter \(F_{\text{similarity}}\) and touches no other score.
+\item
+  \textbf{ADaM focus and partial derivation coverage}: evaluation concentrated on ADaM datasets; SDTM templates are implemented but lack dedicated evaluation metrics, and some spec-level derivations taught by the Skills (AGEGR1 banding) are not instantiated by the current generators. \emph{Why present:} ADaM was the priority use case, and the banding derivations were specified but not implemented. \emph{Remediation:} instantiate the remaining derivations and add SDTM-side metrics. \emph{Threat scope:} disclosed wherever AGEGR1 appears; nothing is claimed for uninstantiated derivations.
+\item
+  \textbf{No differential privacy}: formal differential-privacy guarantees are not yet integrated, limiting use cases that draw on real patient populations. \emph{Why present:} the generator synthesizes from specified distributions rather than from real records, so for the reported use cases there is nothing to privatize. \emph{Remediation:} integrate differential privacy before any use case that draws on real populations. \emph{Threat scope:} excludes real-population use cases by design; the testing and training uses stand.
+\item
+  \textbf{Metrics are author-defined and partly saturated}. The conformance gate and fidelity scores were designed by the author; they have not been adopted or validated by the wider community, deliberate absolute pass thresholds are avoided for exactly this reason, and \(F_{\text{construct}}\)'s four at-ceiling components make it a construction index rather than a graded quality score. \emph{Why present:} no community-validated instrument exists for CDISC synthetic data, so the author-defined instrument was built and disclosed with its saturation behavior. \emph{Remediation:} external adoption and critique of the released instrument, and additional unsaturated components. \emph{Threat scope:} the scores are QA signals, not certifications---and are framed that way wherever they appear.
+\item
+  \textbf{Distributional realism is only marginally above a knowledge-free floor}. \(F_{\text{similarity}} \approx 0.68\) against the baseline's 0.651; the uniform race draw (JS distance 0.738 from the Pilot) is the most concrete contributor and the first target for improving realism. \emph{Why present:} the uniform draw was a generator-prompt choice, now identified as the dominant realism defect. \emph{Remediation:} configure demographic marginals from target-population data. \emph{Threat scope:} realism-sensitive uses are explicitly unsupported; structure-reliant uses stand.
+\item
+  \textbf{No utility evaluation}. A standard test for synthetic data---whether downstream analysis programs and TLF pipelines run on it and produce expected results---was not performed. The gate and fidelity scores measure structural and distributional properties, not fitness for the development-and-testing purpose claimed by RQ3; a utility evaluation (executing the Paper~1-style TLF battery against the synthetic datasets) is the natural next study and would directly address whether the data are ``realistic enough.'' \emph{Why present:} a utility study requires running the full downstream TLF battery on the synthetic data---a study in itself, which fell outside the revision's scope. \emph{Remediation:} execute that battery as the direct next study. \emph{Threat scope:} fitness for the development-and-testing purpose is unproven; the structural and distributional properties reported here stand.
+\end{enumerate}
+
+\section{Conclusion}\label{sec:conclusion-2}
+
+This paper presented an LLM-powered code-generation framework for synthetic CDISC-compliant clinical trial datasets, evaluated by a reproducible three-study, three-seed campaign against a knowledge-free baseline and the public CDISC Pilot reference. Its three components---Skills for domain-expertise transfer, MCP for real-time vocabulary access, and IG Templates for structural rules---each answer a distinct knowledge requirement of standard-compliant generation, and every generator in the campaign is released with SHA-256 provenance, written by DeepSeek-V4-Flash at temperature 0.0 under prompt-hash caching.
+
+The headline result answers RQ3a affirmatively \emph{in the instrument's own terms}, with each qualifier stated. All three study configurations pass the four-check conformance gate on every seed, and the wider released fifteen-seed sweep separates 45/45 versus 0/15 as a deterministic contrast; the naive knowledge-free baseline fails the gate on every seed. Construction fidelity reaches 0.9848--1.0000 against the baseline's 0.4619---while four of the six construction components sit at ceiling, so the composite is a construction index rather than a graded quality score, and the Pilot reference's own 0.925 sits \emph{below} the synthetic values for reasons of legitimate real-data irregularity, not inferiority. Distributional similarity to the Pilot reaches 0.674--0.685 against the self-similarity ceiling of 1.000---but only marginally above the knowledge-free baseline's 0.651, so the honest summary, carried into Chapter~\hyperref[discussion]{5}, is that \textbf{the framework's demonstrated advantage is structural, not distributional realism}, with the uniform race draw (JS distance 0.738 from the Pilot) the most concrete realism defect of the current generator prompts. Derivation identities audit exactly (TRTDURD on 100\% of subjects; CHG within independent-rounding error on 100\% of rows), specification-conformance tests sit comfortably inside their design laws, and a complete 74,490-record study generates in 8.73 seconds with byte-identical reruns. RQ3b is not tested (the component ablation was withdrawn in revision) and RQ3c is argued rather than tested; neither should be read as experimentally supported.
+
+The contribution reaches past clinical trials: the Skills + MCP + Templates architecture is a generalizable blueprint for LLM-powered synthetic data in any domain governed by complex standards, and the two-part evaluation instrument---a binary gate for what must never fail, continuous anchored fidelity scores for what is a matter of degree---is a template for assessing such generators without composite-score arithmetic. By splitting domain knowledge into learnable patterns, queryable vocabularies, and structural constraints, the framework lets LLMs produce standard-compliant synthetic data that stays consistent across interrelated datasets.
+
+\section*{Relationship to Original Proposal}\label{sec:relationship-to-original-proposal}
+\addcontentsline{toc}{section}{Relationship to Original Proposal}
+
+This paper grew out of \textbf{Original Proposal Paper 3: Synthetic Clinical Trial Data Generation}, which envisioned traditional generation techniques for CDISC-compliant test datasets. Two developments reshaped the approach during execution: the arrival of the Model Context Protocol (Anthropic 2024) as a standard LLM--tool interface, and the realization that CDISC compliance is best handled by decomposing domain knowledge into structural, vocabulary, and relationship types, each delivered through its own mechanism. The original question---``how do we generate realistic synthetic clinical trial data?''---was preserved but deepened: the answer is to separate the knowledge types and route each to its optimal delivery channel. Three progressions capture the shift: static templates became LLM-generated executable code; independent single-dataset generation became an ADSL-first multi-dataset chain with structural guarantees; and monolithic rules became the three-component Skills + MCP + Templates architecture. The fuller lineage is documented in Chapter~\hyperref[paper-three]{4} and Appendix~C.

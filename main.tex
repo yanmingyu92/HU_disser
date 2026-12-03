@@ -1,0 +1,45 @@
+% Advancing Statistical Programming Automation in Clinical Trials
+% Through Graph-Constrained AI -- Jaime Yan -- main volume
+% Build: see BUILD.md   (tectonic main.tex)
+\documentclass[12pt,letterpaper,oneside]{book}
+\usepackage{hudiss}
+\hypersetup{
+  pdftitle={Advancing Statistical Programming Automation in Clinical Trials Through Graph-Constrained AI},
+  pdfauthor={Jaime Yan}}
+
+\begin{document}
+\frontmatter
+\raggedbottom                  % front-matter pages are set ragged, as in the submitted PDF
+% front-matter pages carry no running head (page number only), as in the submitted PDF;
+% the acceptance page is not numbered and does not count
+\pagestyle{plain}
+\input{frontmatter/titlepage}
+\setcounter{page}{2}
+\input{frontmatter/committee}
+\input{frontmatter/acceptance}
+\input{frontmatter/copyright}
+\input{frontmatter/dedication}
+\input{frontmatter/acknowledgments}
+
+% contents, list of figures, list of tables: first page without running head,
+% continuation pages with CONTENTS / LIST OF FIGURES / LIST OF TABLES
+\pagestyle{fancy}
+\hupagehead
+\clearpage\thispagestyle{plain}\begin{spacing}{1.25}\tableofcontents\end{spacing}
+\clearpage\thispagestyle{plain}\listoffigures
+\clearpage\thispagestyle{plain}\listoftables
+\input{frontmatter/abbreviations}
+
+\pagestyle{plain}
+\input{frontmatter/abstract}
+
+\mainmatter
+\flushbottom                   % body pages are set flush
+\pagestyle{fancy}
+\input{chapters/ch1_introduction}
+\input{chapters/ch2_paper-1-graph-constrained-agentic-archit}
+\input{chapters/ch3_paper-2-validation-frameworks-and-compli}
+\input{chapters/ch4_paper-3-synthetic-cdisc-dataset-generati}
+\input{chapters/ch5_discussion-and-conclusion}
+\input{chapters/references}
+\end{document}

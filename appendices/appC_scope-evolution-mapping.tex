@@ -1,0 +1,163 @@
+\chapter{Scope Evolution Mapping}\label{sec:c-scope-evolution-mapping}
+
+This appendix reproduces, as the authoritative copy, the formal proposal-to-manuscript mapping presented to the dissertation committee. It justifies the evolution from the original three-paper proposal to the current three-paper dissertation.
+
+\section{Purpose}\label{sec:c.1-purpose}
+
+Every manuscript produced during the program is a \textbf{direct descendant} of the original three research topics. This document gives the committee a transparent account of how the approved three-paper proposal grew into the current portfolio, expanding through natural research progression and adaptation to rapid advances in the LLM/AI field.
+
+\section{Original Proposal Summary}\label{sec:c.2-original-proposal-summary}
+
+The approved proposal, titled \emph{``Advancing Statistical Programming Automation: An Integrated Approach to Code Generation, Debugging, and Synthetic Data Creation,''} defined three interconnected papers:
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(396.724pt - 4\tabcolsep) * \real{0.0487}}
+  >{\raggedright\arraybackslash}p{(396.724pt - 4\tabcolsep) * \real{0.3578}}
+  >{\raggedright\arraybackslash}p{(396.724pt - 4\tabcolsep) * \real{0.5935}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\#
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Original Paper Title
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Core Research Question
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{P1} & Automated SAS and R Code Interpretation and Debugging & Can LLMs + Jupyter kernels automate statistical code debugging with iterative error handling? \\
+\textbf{P2} & Fine-tuning Small LLMs for Admiral R Code Generation & Can LoRA fine-tuning of LLaMA 3.1 8B produce reliable Admiral R code, validated by knowledge graphs? \\
+\textbf{P3} & Synthetic CDISC ADaM Dataset Generation & Can LLM-enhanced schemas + templates generate realistic synthetic ADaM datasets? \\
+\end{longtable}
+}
+
+The \textbf{unifying theme} was: \emph{Leveraging AI to automate statistical programming in clinical trials while maintaining compliance with CDISC standards.}
+
+\section{\texorpdfstring{Proposal Paper 3 \(\rightarrow\) Dissertation Paper 3: JSCDM Manuscript (Direct Continuation)}{Proposal Paper 3 → Dissertation Paper 3: JSCDM Manuscript (Direct Continuation)}}\label{sec:c.3-proposal-paper-3-rightarrow-dissertation-paper-3-jscdm-manuscript-direct-continuation}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(396.817pt - 4\tabcolsep) * \real{0.1373}}
+  >{\raggedright\arraybackslash}p{(396.817pt - 4\tabcolsep) * \real{0.3163}}
+  >{\raggedright\arraybackslash}p{(396.817pt - 4\tabcolsep) * \real{0.5464}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Attribute
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Original Paper 3
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+JSCDM Manuscript
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{Title} & Synthetic CDISC ADaM Dataset Generation & LLM-Powered Code Generation for Synthetic CDISC-Compliant Clinical Trial Datasets \\
+\textbf{Core Method} & Schema enhancement + template-based generation & Skills framework + MCP server + IG templates \\
+\textbf{Data Standard} & ADaM & ADaM + SDTM \\
+\textbf{Validation} & Quality metrics for synthetic data & 4-check conformance gate + two-part fidelity scores, 3 seeds, CDISC Pilot reference, naive baseline \\
+\textbf{Status} & Proposed & Manuscript complete \\
+\end{longtable}
+}
+
+\textbf{Relationship:} The JSCDM manuscript directly fulfills Paper 3. The proposal's schema-enhancement framework matured into the ``Skills + MCP + IG Templates'' modular architecture, which addresses the same core challenge---generating realistic, CDISC-compliant synthetic data---through a more capable implementation.
+
+\section{\texorpdfstring{Proposal Paper 1 \(\rightarrow\) Dissertation Paper 1: Multiple Manuscripts (Deepened \& Broadened)}{Proposal Paper 1 → Dissertation Paper 1: Multiple Manuscripts (Deepened \& Broadened)}}\label{sec:c.4-proposal-paper-1-rightarrow-dissertation-paper-1-multiple-manuscripts-deepened-broadened}
+
+Paper 1 proposed automating code debugging through an LLM + Jupyter kernel pipeline with iterative error handling. Executing that work surfaced a more fundamental challenge: \textbf{structural reliability constraints} for LLM-generated code in GxP-regulated environments.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(396.77pt - 4\tabcolsep) * \real{0.1905}}
+  >{\raggedright\arraybackslash}p{(396.77pt - 4\tabcolsep) * \real{0.2453}}
+  >{\raggedright\arraybackslash}p{(396.77pt - 4\tabcolsep) * \real{0.5642}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Current Manuscript
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Venue
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Relationship to Paper 1
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{GxP-Agent} & NeurIPS 2026 & Paper 1's iterative error-handling mechanism \textbf{evolved into} Process-DAG topology---graph-constrained orchestration that prevents errors structurally rather than fixing them reactively. \\
+\textbf{ClinAgent} & Biology Methods \& Protocols (OUP) & Paper 1's system architecture \textbf{expanded into} a skills-based agent augmentation framework addressing the full clinical programming workflow. \\
+\textbf{CSP-Engine evaluation} & JMIR Formative Research & Paper 1's skill-loading architecture \textbf{tested in} the controlled context-routing evaluation (flat- and random-loading comparison conditions; blinded expert concordance) reported in Chapter~2. \\
+\textbf{Digital Health} & Digital Health & Paper 1's core challenge---ensuring code correctness---\textbf{deepened} into addressing logic hallucination through graph-constrained multi-agent workflows. \\
+\textbf{ClinProg-Bench} & Conference/Preprint & Paper 1's evaluation framework \textbf{materialized} as CDISC-Bench, a standalone public benchmark for clinical programming evaluation. \\
+\end{longtable}
+}
+
+\textbf{Evolution Narrative:} Paper 1 asked: \emph{``Can we automate debugging?''} Research revealed that debugging is a symptom; the root cause is that LLMs lack structural awareness of GxP requirements. The progression was: (1) Error detection \(\rightarrow\) Error prevention (iterative correction \(\rightarrow\) DAG-constrained generation); (2) Single pipeline \(\rightarrow\) Multi-agent architecture (one system \(\rightarrow\) specialized cooperating agents); (3) Ad hoc evaluation \(\rightarrow\) Formal benchmarking (inline metrics \(\rightarrow\) CDISC-Bench).
+
+\section{\texorpdfstring{Proposal Paper 2 \(\rightarrow\) Dissertation Paper 2: Multiple Manuscripts (Pivoted Method, Preserved Goal)}{Proposal Paper 2 → Dissertation Paper 2: Multiple Manuscripts (Pivoted Method, Preserved Goal)}}\label{sec:c.5-proposal-paper-2-rightarrow-dissertation-paper-2-multiple-manuscripts-pivoted-method-preserved-goal}
+
+Paper 2 proposed fine-tuning LLaMA 3.1 8B with LoRA for specialized Admiral R code generation, validated by a knowledge graph. Between proposal approval (Feb 2025) and execution, two field-level shifts undercut that method: (1) frontier model capabilities surpassed fine-tuned small models; (2) graph-constrained prompting displaced knowledge-graph post-validation.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(396.77pt - 4\tabcolsep) * \real{0.2209}}
+  >{\raggedright\arraybackslash}p{(396.77pt - 4\tabcolsep) * \real{0.1197}}
+  >{\raggedright\arraybackslash}p{(396.77pt - 4\tabcolsep) * \real{0.6594}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Current Manuscript
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Venue
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Relationship to Paper 2
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{CAVE-Onc} & PLOS ONE & Paper 2's focus on CDISC compliance \textbf{specialized} into oncology submission validation using SHACL-SPARQL graph constraints. \\
+\textbf{Frontiers (SAS modernization)} & Frontiers & Paper 2's vision of automated code generation \textbf{extended} to non-destructive modernization of legacy SAS macro libraries for AI-ready clinical reporting. \\
+\textbf{IEEE BIBM} & IEEE BIBM & Paper 2's knowledge graph validation \textbf{scaled} to automated ADaM generation with regulatory-grade validation against FDA reference data. \\
+\end{longtable}
+}
+
+\textbf{Pivot Narrative:} Paper 2 asked: \emph{``Can we fine-tune a small LLM for specialized code generation?''} The answer, informed by field evolution, became: \emph{``Fine-tuning is unnecessary when graph-constrained orchestration of frontier models achieves superior results with lower overhead.''} \textbf{Preserved:} The goal (reliable, standards-compliant code generation) and the mechanism (structured knowledge guiding output quality). \textbf{Changed:} The technique (LoRA fine-tuning \(\rightarrow\) agentic orchestration) and the validation approach (post-hoc knowledge graph \(\rightarrow\) embedded Process-DAG constraints).
+
+\section{Consolidated Three-Paper Mapping}\label{sec:c.6-consolidated-three-paper-mapping}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(396.724pt - 4\tabcolsep) * \real{0.1578}}
+  >{\raggedright\arraybackslash}p{(396.724pt - 4\tabcolsep) * \real{0.4184}}
+  >{\raggedright\arraybackslash}p{(396.724pt - 4\tabcolsep) * \real{0.4237}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dissertation Paper
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Consolidated From
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Title
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{Paper 1} & GxP-Agent, ClinAgent, CSP-Engine evaluation (JMIR), Digital Health, ClinProg-Bench & \emph{Graph-Constrained Agentic Architectures for Reliable Clinical Trial Programming} \\
+\textbf{Paper 2} & CAVE-Onc, Frontiers (SAS modernization), IEEE BIBM & \emph{Validation and Compliance Frameworks for AI-Automated Clinical Data Workflows} \\
+\textbf{Paper 3} & JSCDM Manuscript & \emph{LLM-Powered Synthetic CDISC-Compliant Clinical Trial Dataset Generation} \\
+\end{longtable}
+}
+
+\textbf{Correspondence to original proposal:}
+
+\begin{itemize}
+\item
+  Original Paper 1 (Code Debugging) \(\rightarrow\) Dissertation Paper 1 (Agentic Architectures)
+\item
+  Original Paper 2 (LLM Fine-tuning) \(\rightarrow\) Dissertation Paper 2 (Validation/Compliance)
+\item
+  Original Paper 3 (Synthetic Data) \(\rightarrow\) Dissertation Paper 3 (Synthetic Data) \(✓\) Direct
+\end{itemize}
+
+The evolution from three focused papers to a multi-manuscript research program---four of whose studies have completed external peer review at the time of writing (Appendix~\hyperref[appendix-publications]{B})---represents a \textbf{quantitative expansion} and \textbf{qualitative deepening} of the original research program, not a departure from it. Every manuscript traces its lineage to one or more of the original three topics.
